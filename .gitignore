@@ -15,6 +15,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!apps/web/src/lib/
 lib64/
 parts/
 sdist/
@@ -153,6 +154,14 @@ activemq-data/
 .env
 .envrc
 .venv
+.toolchain/
+.env.*
+!.env.example
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.artifacts/
 env/
 venv/
 ENV/

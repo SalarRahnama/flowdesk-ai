@@ -2,12 +2,49 @@
 
 FlowDesk AI is a planned multi-tenant support operations platform for ecommerce teams. It is designed to help agents understand customer requests, find order and policy evidence, review proposed actions, and verify business outcomes.
 
-**CP00 architecture and product planning.** This repository contains the reviewed design and roadmap. Application services, dashboard, integrations, and demonstrations are planned.
+**CP01 infrastructure.** The current slice contains a live status page, a FastAPI health API, private PostgreSQL with pgvector and Redis, and a separate Dramatiq worker. The worker processes synthetic probes. Authentication, inbox workflows, business data, and AI integrations belong to later checkpoints.
+
+## Run locally
+
+Use PowerShell 7, Git, and Docker Desktop with its Linux engine and Compose plugin. The setup script provisions and verifies the pinned Windows x64 toolchain and installs from the existing dependency locks. It creates an ignored `.env` with separate random development passwords if none exists.
+
+```powershell
+pwsh -NoProfile -File scripts/setup.ps1
+$flowdesk = @('-p','flowdesk-cp01','-f','infra/docker/compose.yaml','--env-file','.env')
+docker info --format 'engine={{.ServerVersion}} os={{.OSType}}'
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 3000
+docker compose @flowdesk config --quiet
+docker compose @flowdesk build
+docker compose @flowdesk up --no-build --wait --wait-timeout 180
+docker compose @flowdesk ps --all
+Invoke-RestMethod http://127.0.0.1:3000/api/health/live
+Invoke-RestMethod http://127.0.0.1:3000/api/health/ready
+```
+
+Open [the local status page](http://127.0.0.1:3000/). The web service is the only host binding. FastAPI checks the restricted PostgreSQL connection, vector bootstrap, and Redis. The frontend calls FastAPI through a same-origin route. Liveness stays available during dependency loss, and readiness reflects the outage.
+
+If port 3000 is occupied, set `FLOWDESK_WEB_HOST_PORT` in the ignored `.env` to an available loopback port and use it in the URLs. The Compose stack uses its own private PostgreSQL service, so an existing host listener on 5432 can stay in place. If Docker reports a missing Linux-engine pipe, wait for Docker Desktop to report ready and repeat `docker info`. If an existing development volume rejects its password, check the original local configuration and inspect the bootstrap logs before changing the volume.
+
+Stop the development stack while preserving its volumes.
+
+```powershell
+docker compose -p flowdesk-cp01 -f infra/docker/compose.yaml --env-file .env down
+```
+
+## Check and qualify
+
+```powershell
+pwsh -NoProfile -File scripts/check.ps1
+pwsh -NoProfile -File scripts/check.ps1 -Smoke
+```
+
+The second command additionally builds an isolated Compose project and checks database and broker connectivity, worker retry and redelivery, dependency outages, and the rendered status page. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
 
 - [Documentation index](docs/index.md)
 - [Product requirements](docs/product-requirements.md) and [MVP scope](docs/mvp-scope.md)
 - [System architecture](docs/architecture.md) and [decision records](docs/decisions/index.md)
 - [CP00 review](docs/checkpoints/CP00.md), [qualification](docs/checkpoints/CP00-Q.md), and [CP01 infrastructure proposal](docs/checkpoints/CP01-plan.md)
+- [CP01 implementation and verification evidence](docs/checkpoints/CP01.md)
 - [Contributing](CONTRIBUTING.md) and [license](LICENSE)
 
 Developed by Salar Rahnama.

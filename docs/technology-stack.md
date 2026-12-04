@@ -37,3 +37,7 @@ The small Linux-contained worker and ongoing release history justify trying Dram
 Use server-side opaque cookie sessions with database revocation, same-origin routing and CSRF controls. Compare self-contained JWTs, which complicate immediate revocation, and managed OIDC, which adds external dependency and provisioning but becomes attractive for MFA and enterprise SSO. CP02 validates session rotation, membership revocation, and organization selection. [Session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
 
 FastAPI OpenAPI feeds generated TypeScript and contract drift tests. RLS with composite keys and scoped application authorization is the proposed shared-schema design. Schema-per-tenant or database-per-tenant adds provisioning and migration overhead and may become appropriate under enterprise isolation requirements. LangGraph checkpoints capture execution position. Application records control business outcomes and remain independently queryable after graph or broker failure. Validate saver serialization, pool handling, and tenant-scoped resume in CP04. See [decisions](decisions/index.md) and [security](security.md).
+
+## CP01 implementation record
+
+The selected local toolchain and digest-pinned images are recorded in [CP01](checkpoints/CP01.md). The web screen uses CSS and TypeScript with the Next.js ESLint plugin. OpenAPI generation uses the installed FastAPI app factory, and the feature consumes generated types from within the web app. Domain and application libraries remain gated by their first use.
