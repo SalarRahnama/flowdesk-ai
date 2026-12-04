@@ -1,0 +1,106 @@
+x-api-build: &api-build
+  context: ../../apps/api
+
+x-runtime-settings: &runtime-settings
+  FLOWDESK_DB_HOST: db
+  FLOWDESK_DATABASE_PASSWORD: "${FLOWDESK_DATABASE_PASSWORD:?set a runtime database password}"
+  FLOWDESK_REDIS_URL: redis://redis:6379/0
+  FLOWDESK_QUEUE_NAMESPACE: "${COMPOSE_PROJECT_NAME}"
+  FLOWDESK_READY_TIMEOUT_SECONDS: "2"
+
+services:
+  db:
+    platform: linux/amd64
+    build: ./database
+    environment:
+      POSTGRES_DB: flowdesk
+      POSTGRES_USER: flowdesk_bootstrap
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set a bootstrap database password}"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "flowdesk_bootstrap", "-d", "flowdesk"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  redis:
+    platform: linux/amd64
+    image: public.ecr.aws/docker/library/redis:8.6-trixie@sha256:876fabd22bbc477bbf0c8b1341f311ccaf7d948feb8db8e9d2a95c8d62d05e86
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - broker:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "PING"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  bootstrap:
+    platform: linux/amd64
+    image: "${COMPOSE_PROJECT_NAME}-api:cp01"
+    pull_policy: never
+    command: ["python", "-m", "flowdesk.bootstrap"]
+    environment:
+      <<: *runtime-settings
+      FLOWDESK_BOOTSTRAP_PASSWORD: "${POSTGRES_PASSWORD:?set a bootstrap database password}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    platform: linux/amd64
+    image: "${COMPOSE_PROJECT_NAME}-api:cp01"
+    build: *api-build
+    init: true
+    environment: *runtime-settings
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "flowdesk.probe", "ready", "--require-healthy"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  worker:
+    platform: linux/amd64
+    image: "${COMPOSE_PROJECT_NAME}-api:cp01"
+    pull_policy: never
+    init: true
+    command: ["dramatiq", "flowdesk.worker", "--processes", "1", "--threads", "2", "--worker-shutdown-timeout", "25000"]
+    stop_grace_period: 32s
+    environment: *runtime-settings
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "flowdesk.probe", "worker-health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    platform: linux/amd64
+    build: ../../apps/web
+    init: true
+    ports:
+      - "127.0.0.1:${FLOWDESK_WEB_HOST_PORT:-3000}:3000"
+    environment:
+      FLOWDESK_API_INTERNAL_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+volumes:
+  postgres:
+  broker:

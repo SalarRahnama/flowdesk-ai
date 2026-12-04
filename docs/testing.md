@@ -17,6 +17,8 @@ Use fast unit tests for business rules, permission checks, schema validation and
 
 Capture actual status and environment for every check. Keep deterministic CI separate from optional paid-provider evaluations and disclose all omitted runs. A green component check does not establish a system outcome. See [evaluation](evaluation-protocol.md) for scenario metrics and [roadmap](roadmap.md) for acceptance.
 
+The CP01 [smoke harness](../scripts/smoke.py) uses a disposable Compose project and real browser probes. The worker experiments record synthetic Redis receipts, attempts, and interruption barriers. See [CP01 implementation evidence](checkpoints/CP01.md) for executed checks and their limits.
+
 ## Tenant and authority negative tests
 
 Seed organizations A and B with the same order number and public case reference, a shared staff user with different grants, a staff user restricted to A, and distinct owner records. Use the actual runtime DB roles and a connection pool of size one for reuse tests.

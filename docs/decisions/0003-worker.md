@@ -32,6 +32,8 @@ PostgreSQL owns scheduling, retry budget and result visibility. A broker acknowl
 
 CP01 tests actual interruption before and after the smoke receipt, ack recovery, delay, bounded failure, graceful shutdown, and startup/outage behavior. CP03 tests job commit before lost publication and stale leases. CP05 verifies duplicate prevention after an actual domain commit.
 
+CP01 locally verified Dramatiq 2.2.1 with Redis 8.6.8 for the synthetic transport scope. The original smoke receipt survived redelivery after a worker kill before acknowledgement. The broader durability and verified-effect gates remain at CP03 and CP05. [Recorded experiments](../checkpoints/CP01.md#worker-experiments)
+
 ## Reconsideration conditions
 
 Unsupported restart/recovery behavior, native Windows requirement, or evidence that polling alone is simpler.

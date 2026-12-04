@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #17233c;
+  background: #f3f6fb;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(100% - 2.5rem, 43rem); margin: clamp(2rem, 8vh, 6rem) auto; }
+.brand { display: flex; align-items: center; gap: .75rem; font-size: 1.075rem; font-weight: 720; }
+.mark { display: flex; flex-direction: column; justify-content: center; gap: .22rem; width: 2rem; height: 2rem; padding: .42rem; background: #194dc0; border-radius: .5rem; }
+.mark span { display: block; height: .16rem; width: 100%; background: white; border-radius: 2rem; }
+.mark span:last-child { width: 65%; }
+.heading { margin: 3rem 0 1.8rem; }
+.stage { color: #325583; font-size: .9rem; font-weight: 640; }
+h1 { font-size: clamp(2rem, 7vw, 3.35rem); letter-spacing: -.05em; margin: .45rem 0; line-height: 1.08; }
+.heading p:last-child { color: #475675; line-height: 1.55; }
+.panel { border: 1px solid #d5deed; background: white; border-radius: .9rem; overflow: hidden; }
+.panel-heading, .row, footer { padding-inline: clamp(1rem, 5vw, 1.6rem); }
+.panel-heading, .row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.panel-heading { padding-block: .9rem; background: #eaf0fb; font-weight: 680; }
+.panel-heading p { margin: 0; }
+button { min-height: 2.5rem; padding-inline: .85rem; border: 1px solid #889fc4; border-radius: .4rem; background: white; color: #153f8f; font: inherit; cursor: pointer; }
+button:hover { background: #f5f8ff; }
+button:focus-visible { outline: 2px solid #174cbe; outline-offset: 3px; }
+dl { margin: 0; }
+.row { min-height: 3.5rem; border-top: 1px solid #e4e9f1; }
+dt { font-weight: 620; }
+dd { margin: 0; font-size: .9rem; padding: .3rem .6rem; border-radius: .4rem; background: #edf0f7; color: #3a4b70; }
+dd[data-state="available"] { background: #e4f6ed; color: #145b3e; }
+dd[data-state="unavailable"] { background: #fcebec; color: #9c252d; }
+footer { border-top: 1px solid #e4e9f1; padding-block: .9rem; color: #475675; font-size: .85rem; }
