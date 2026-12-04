@@ -1,0 +1,22 @@
+# Dashboard product design
+
+Staff navigation starts with Overview and Shared inbox, followed by Customers, Orders, Knowledge base, Approvals, AI activity, and Analytics. Integrations and Settings appear for authorized roles. Login and Public intake sit outside the staff shell. Use a discoverable organization switcher. Switching clears tenant-keyed client state and redirects from inaccessible detail routes. Deep links must independently authorize the resource.
+
+| Screen | Core interaction |
+| --- | --- |
+| Login | Submit credentials, show generic failure, indicate session expiry and allow reauthentication. |
+| Overview | Show assigned work, pending approvals and operations needing attention. Link numbers to scoped lists. |
+| Shared inbox | Filter by state, assignment and priority, select ticket, read conversation, add internal note, draft and edit external reply, inspect evidence and escalate. |
+| Customers and Orders | Search within authorized scope, identify ambiguous matches, inspect shipment and order history. |
+| Knowledge base | Upload a version, view ingestion progress and errors, preview evidence, publish or withdraw with authority. |
+| Approvals | Filter by urgency and status, inspect effect and evidence, approve or reject an exact current version. |
+| AI activity | Show run timeline, evidence references, retries and blocked obligations. Distinguish tool receipt from verified result. |
+| Analytics | Filter by time range, label denominators and unknowns, provide tables alongside charts. |
+| Integrations | Show connection, granted scope and health to administrators. Allow explicit disconnect with impact shown. |
+| Settings | Manage memberships, capability grants, safe organization defaults, provider policy and audit access. |
+
+Desktop inbox has three columns. Left is ticket list and filters. Center is conversation, internal notes and composer, with clear visible separation between sending a message and adding a note. Right is customer, order, AI summary, and source evidence. On narrow screens the list and conversation become navigable views and context opens in a focus-managed drawer. Preserve filters in routes, draft text in authorized scoped state, and focus when closing drawers. Maintain stable widths during loading. Show first-use empty states separately from no-results filters, inline retry cues for transient failures, and explicit permission, stale, and offline states. Keep unsafe actions disabled until server reconciliation or fresh review.
+
+An approval dialog states simulated/real mode, target, currency and exact amount or effect, reason, current state, evidence, and version. Require an explicit action label. On conflict reload the current version and request fresh review. Pending, dispatched, succeeded, failed, and unknown outcomes have text labels and accessible status announcements. Show unknown as requiring verification with an owner and last-check timestamp.
+
+Design to WCAG 2.2 AA targets. Use keyboard-operated navigation and controls, visible focus, useful headings and labels, meaningful status region announcements, touch targets, text contrast and reduced motion. Provisional tokens are primary blue `#007BFF`, deep blue `#1A5FED`, white `#FFFFFF`, light gray `#F5F7FA`, charcoal `#111111`, and muted text `#64748B`. Verify actual color pairings, including text on blue and gray, before adopting them. Keep the visual hierarchy restrained and use color plus text to convey state. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
