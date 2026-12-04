@@ -2,7 +2,7 @@
 
 FlowDesk AI is a planned multi-tenant support operations platform for ecommerce teams. It is designed to help agents understand customer requests, find order and policy evidence, review proposed actions, and verify business outcomes.
 
-**CP02-A staff foundation.** Staff can sign in, select an organization, and sign out. PostgreSQL stores identity and session data and restricts membership access by tenant. The CP01 status page and synthetic infrastructure worker remain available. Support inbox workflows, customer data, and AI integrations belong to later checkpoints.
+**CP02-B data foundation.** Staff sign-in and organization selection are available. PostgreSQL now stores tenant-isolated support and commerce records and offers synthetic staff and business fixtures. The CP01 status page and infrastructure worker remain available. Business API routes, the support inbox, external integrations, and AI features belong to later checkpoints.
 
 ## Run locally
 
@@ -21,9 +21,11 @@ Invoke-RestMethod http://127.0.0.1:3000/api/health/live
 Invoke-RestMethod http://127.0.0.1:3000/api/health/ready
 ```
 
-Open [staff sign-in](http://127.0.0.1:3000/staff) or the [local status page](http://127.0.0.1:3000/). The web service is the only host binding. FastAPI checks the restricted PostgreSQL connection, identity migration, vector bootstrap, and Redis. Liveness stays available during dependency loss, and readiness reflects the outage.
+Open [staff sign-in](http://127.0.0.1:3000/staff) or the [local status page](http://127.0.0.1:3000/). The web service is the only host binding. FastAPI checks the restricted PostgreSQL connection, required migration head, vector bootstrap, and Redis. Liveness stays available during dependency loss, and readiness reflects the outage.
 
 To seed synthetic identities, run `docker compose @flowdesk run --rm --no-deps migrate python -m flowdesk.staff_operator seed` and enter a development-only password at the protected prompt. Sign in with `shared@flowdesk.test` to see different roles in the two seeded organizations. [Identity setup and qualification](docs/checkpoints/CP02-A.md)
+
+After seeding identities, run `docker compose @flowdesk run --rm --no-deps migrate python -m flowdesk.support_fixtures seed` to add fictional support and commerce records. A repeated seed preserves existing data and reports conflicts on modified fixture records. [Data setup and qualification](docs/checkpoints/CP02-B.md)
 
 If port 3000 is occupied, set `FLOWDESK_WEB_HOST_PORT` in the ignored `.env` to an available loopback port and use it in the URLs. The Compose stack uses its own private PostgreSQL service, so an existing host listener on 5432 can stay in place. If Docker reports a missing Linux-engine pipe, wait for Docker Desktop to report ready and repeat `docker info`. If an existing development volume rejects its password, check the original local configuration and inspect the bootstrap logs before changing the volume.
 
@@ -42,7 +44,7 @@ pwsh -NoProfile -File scripts/check.ps1 -Smoke
 
 Both commands run the OpenAPI regressions and compare a fresh FastAPI schema with the checked-in TypeScript contract. The verifier removes its temporary schema file. For manual checks and regeneration, pass an absolute path to a current UTF-8 schema file to `pnpm --dir apps/web contract:check "<schema.json>"` or `pnpm --dir apps/web contract:write "<schema.json>"` using the pinned pnpm executable.
 
-The second command additionally builds an isolated Compose project and checks migrations, staff authentication, tenant isolation, database and broker connectivity, worker recovery, dependency outages, and the browser UI. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
+The second command additionally builds an isolated Compose project and checks migrations, staff authentication, tenant isolation, support constraints and ticket history, database and broker connectivity, worker recovery, dependency outages, and the browser UI. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
 
 - [Documentation index](docs/index.md)
 - [Product requirements](docs/product-requirements.md) and [MVP scope](docs/mvp-scope.md)

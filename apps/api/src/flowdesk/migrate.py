@@ -11,7 +11,8 @@ from sqlalchemy.pool import NullPool
 
 from .settings import DB_MIGRATOR, Settings
 
-REVISION = "cp02a_001"
+IDENTITY_REVISION = "cp02a_001"
+REVISION = "cp02b_001"
 
 
 def owner_engine():
@@ -40,7 +41,15 @@ def owner_engine():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("upgrade", "downgrade-empty"))
+    parser.add_argument(
+        "action",
+        choices=(
+            "upgrade",
+            "upgrade-identity-test",
+            "downgrade-empty",
+            "downgrade-to-identity-empty",
+        ),
+    )
     args = parser.parse_args()
     try:
         config = Config()
@@ -54,11 +63,19 @@ def main():
                 command.upgrade(config, "head")
             else:
                 if os.environ.get("FLOWDESK_AUTH_MODE") != "test":
-                    raise RuntimeError("downgrade restricted to test")
-                command.downgrade(config, "base")
-        print(f"Identity migration {args.action} complete")
+                    raise RuntimeError("migration experiments restricted to test")
+                if args.action == "upgrade-identity-test":
+                    command.upgrade(config, IDENTITY_REVISION)
+                else:
+                    target = (
+                        IDENTITY_REVISION
+                        if args.action == "downgrade-to-identity-empty"
+                        else "base"
+                    )
+                    command.downgrade(config, target)
+        print(f"Database migration {args.action} complete")
     except Exception as exc:
-        raise SystemExit(f"Identity migration failed ({type(exc).__name__})") from None
+        raise SystemExit(f"Database migration failed ({type(exc).__name__})") from None
 
 
 if __name__ == "__main__":

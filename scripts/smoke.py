@@ -1,4 +1,4 @@
-"""Exercise the real CP01 Compose stack in a disposable, uniquely labeled project."""
+"""Exercise infrastructure, identity and support in a uniquely labeled test project."""
 
 import argparse
 import json
@@ -60,6 +60,8 @@ class Project:
     def __init__(self, evidence):
         self.name = f"flowdesk-cp01-{uuid4().hex[:12]}"
         self.secrets = [secrets.token_hex(32) for _ in range(4)]
+        self.fixture_password = secrets.token_urlsafe(27)
+        self.secrets.append(self.fixture_password)
         self.env = os.environ | {
             "POSTGRES_PASSWORD": self.secrets[0],
             "FLOWDESK_DATABASE_PASSWORD": self.secrets[1],
@@ -500,7 +502,33 @@ class Project:
         self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
         self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
         self.compose(*run, "python", "-m", "flowdesk.migrate", "downgrade-empty")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade-identity-test")
+        self.compose(
+            *run,
+            "python",
+            "-m",
+            "flowdesk.staff_operator",
+            "seed",
+            "--test-password-stdin",
+            input_text=self.fixture_password + "\n",
+        )
+        snapshot_probe = (ROOT / "scripts/support_upgrade.py").read_text(encoding="utf-8")
+        before = json.loads(
+            self.compose(
+                *run,
+                "python",
+                "-c",
+                snapshot_probe,
+                "create",
+                input_text=self.fixture_password + "\n",
+            )
+        )
         self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "downgrade-to-identity-empty")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
+        after = json.loads(self.compose(*run, "python", "-c", snapshot_probe, "compare"))
+        require(before == after, "CP02-A identity or session changed during migration")
         require(
             original_db == self.check_ownership("db")["Id"], "upgrade replaced the CP01 database"
         )
@@ -510,6 +538,8 @@ class Project:
             upgraded=True,
             repeated=True,
             empty_downgrade_and_restore=True,
+            populated_cp02a_upgrade=True,
+            preserved_identity_rows=before["counts"],
         )
 
     def identity(self):
@@ -528,8 +558,7 @@ class Project:
             "seed",
             allowed=(1,),
         )
-        password = secrets.token_urlsafe(27)
-        self.secrets.append(password)
+        password = self.fixture_password
         for _ in range(2):
             self.compose(
                 *run,
@@ -566,6 +595,42 @@ class Project:
             input_text=password + "\n",
         )
         self.log(kind="identity_tests", output=result)
+
+    def support(self):
+        run = ("run", "--rm", "--no-deps", "-T", "migrate")
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "-e",
+            "FLOWDESK_AUTH_MODE=production",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.support_fixtures",
+            "seed",
+            allowed=(1,),
+        )
+        first = json.loads(self.compose(*run, "python", "-m", "flowdesk.support_fixtures", "seed"))
+        repeated = json.loads(
+            self.compose(*run, "python", "-m", "flowdesk.support_fixtures", "seed")
+        )
+        require(first == repeated, "support fixture repeat inventory changed")
+        self.compose(
+            *run, "python", "-m", "flowdesk.migrate", "downgrade-to-identity-empty", allowed=(1,)
+        )
+        self.log(
+            kind="support_fixtures",
+            repeated=True,
+            production_rejected=True,
+            populated_downgrade_rejected=True,
+            **first,
+        )
+        source = (ROOT / "scripts/support_integration.py").read_text(encoding="utf-8")
+        # Feed test code through stdin to avoid platform-specific command-line length limits.
+        result = self.compose(*run, "python", "-u", "-", timeout=160, input_text=source)
+        self.log(kind="support_tests", output=result)
 
     def run(self, rebuild):
         self.verify_safe_project()
@@ -648,6 +713,7 @@ class Project:
         self.outage("db")
         self.outage("redis")
         self.identity()
+        self.support()
 
 
 def main():

@@ -2,6 +2,10 @@
 
 The [database catalog](../database.md) assigns columns, constraints, lifecycle and checkpoints. Every tenant entity shown with the composite key `(org_id,id)` has a direct organization FK. The diagram shows the main ownership edges and all concrete inter-entity references. Typed job and audit subject references span multiple domains and are documented in the catalog.
 
+- **Implemented in CP02-A** · organizations, users, organization memberships, sessions.
+- **Implemented in CP02-B** · customers, tickets, ticket messages, internal notes, ticket events, orders, order items, fulfillments. The diagram's ticket–customer link is optional. There is no persisted ticket–order association.
+- **Proposed** · the other entities shown, including case access grants, financial records, knowledge, jobs, workflow, and external integrations.
+
 ```mermaid
 erDiagram
     ORGANIZATIONS {
