@@ -38,6 +38,8 @@ pwsh -NoProfile -File scripts/check.ps1
 pwsh -NoProfile -File scripts/check.ps1 -Smoke
 ```
 
+Both commands run the OpenAPI regressions and compare a fresh FastAPI schema with the checked-in TypeScript contract. The verifier removes its temporary schema file. For manual checks and regeneration, pass an absolute path to a current UTF-8 schema file to `pnpm --dir apps/web contract:check "<schema.json>"` or `pnpm --dir apps/web contract:write "<schema.json>"` using the pinned pnpm executable.
+
 The second command additionally builds an isolated Compose project and checks database and broker connectivity, worker retry and redelivery, dependency outages, and the rendered status page. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
 
 - [Documentation index](docs/index.md)

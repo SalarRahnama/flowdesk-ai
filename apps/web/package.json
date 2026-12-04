@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "contract:write": "node scripts/contract.mjs --write",
-    "contract:check": "node scripts/contract.mjs"
+    "contract:check": "node scripts/contract.mjs",
+    "contract:test": "node --test scripts/contract.test.mjs"
   },
   "dependencies": {
     "next": "16.5.0",

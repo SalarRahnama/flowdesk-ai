@@ -12,13 +12,15 @@ if ((& $node --version) -ne 'v24.23.0' -or (& $pnpm --version) -ne '12.4.0' -or 
 }
 $env:PATH = "$(Split-Path -Parent $node);$toolDir;$env:PATH"
 $env:NEXT_TELEMETRY_DISABLED = '1'
-& $python -m ruff check --config apps/api/pyproject.toml apps/api scripts/smoke.py
+& $python -m ruff check --config apps/api/pyproject.toml apps/api scripts
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& $python -m ruff format --config apps/api/pyproject.toml --check apps/api scripts/smoke.py
+& $python -m ruff format --config apps/api/pyproject.toml --check apps/api scripts
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $python -m pytest -q apps/api/tests
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& $python -m flowdesk.openapi | & $pnpm --dir apps/web contract:check
+& $pnpm --dir apps/web contract:test
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& $python scripts/verify_contract.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 foreach ($step in 'lint','typecheck','build') {
     & $pnpm --dir apps/web $step
