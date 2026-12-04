@@ -2,6 +2,8 @@
 
 The [ERD](diagrams/database-erd.md) shows logical relationships. CP01 establishes connectivity and verifies the vector extension. CP02 implements only the staff, support, and commerce foundation below. Each subsequent checkpoint adds the tables it needs. Table names and retained fields are design choices for review.
 
+[CP02-A](checkpoints/CP02-A.md) implements organizations, users, organization memberships and sessions. The remaining catalog entries describe later checkpoints.
+
 ## Keys, tenant isolation and lifecycle
 
 A tenant table has `org_id UUID NOT NULL`, a UUID `id`, primary key `(org_id,id)`, and a direct FK to `organizations(id)`. Every tenant-owned parent reference uses both columns. A referenced tuple may include additional columns to enforce the relevant business invariant, such as a fulfilled order item belonging to the same order. Org-scoped uniqueness always begins with `org_id` unless a specific trusted bootstrap key is globally unique. Global exceptions are `organizations`, `users`, and `sessions`. Global identity access is available only through the dedicated identity path. Tenant-facing queries expose a limited member projection.

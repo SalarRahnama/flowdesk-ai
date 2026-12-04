@@ -7,10 +7,12 @@ import psycopg
 from psycopg import sql
 
 from .health import database_evidence
-from .settings import DB_BOOTSTRAP, DB_NAME, DB_OWNER, DB_RUNTIME, Settings
+from .settings import DB_BOOTSTRAP, DB_MIGRATOR, DB_NAME, DB_OWNER, DB_RUNTIME, Settings
+
+DEFINERS = ("flowdesk_identity", "flowdesk_membership_admin")
 
 
-def provision(settings: Settings, bootstrap_password: str) -> None:
+def provision(settings: Settings, bootstrap_password: str, migration_password: str) -> None:
     options = settings.db_options() | {
         "user": DB_BOOTSTRAP,
         "password": bootstrap_password,
@@ -21,17 +23,25 @@ def provision(settings: Settings, bootstrap_password: str) -> None:
         if conn.info.user != DB_BOOTSTRAP or conn.info.dbname != DB_NAME:
             raise RuntimeError("invalid bootstrap target")
 
-        for role, login in ((DB_OWNER, False), (DB_RUNTIME, True)):
+        roles = {DB_OWNER: False, DB_RUNTIME: True, DB_MIGRATOR: True}
+        roles.update(dict.fromkeys(DEFINERS, False))
+        allowed_parents = {DB_OWNER: set(DEFINERS), DB_MIGRATOR: {DB_OWNER}}
+        for role, login in roles.items():
             row = conn.execute(
                 """
                 SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication,
-                       rolbypassrls, EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid)
-                FROM pg_roles r WHERE rolname = %s
+                       rolbypassrls, ARRAY(
+                         SELECT p.rolname FROM pg_auth_members m
+                         JOIN pg_roles p ON p.oid = m.roleid WHERE m.member = r.oid
+                       )
+                FROM pg_roles r WHERE r.rolname = %s
                 """,
                 (role,),
             ).fetchone()
-            expected = (login, False, False, False, False, False, False)
-            if row is not None and row != expected:
+            expected = (login, False, False, False, False, False)
+            if row is not None and (
+                row[:6] != expected or set(row[6]) - allowed_parents.get(role, set())
+            ):
                 raise RuntimeError("unexpected existing role privileges")
             if row is None:
                 conn.execute(
@@ -41,14 +51,28 @@ def provision(settings: Settings, bootstrap_password: str) -> None:
                 )
 
         conn.execute(
-            sql.SQL("ALTER ROLE {} PASSWORD {}").format(
-                sql.Identifier(DB_RUNTIME), sql.Literal(settings.db_password.get_secret_value())
-            )
+            "GRANT flowdesk_schema_owner TO flowdesk_migrator WITH INHERIT FALSE, SET TRUE"
         )
+        for definer in DEFINERS:
+            conn.execute(
+                sql.SQL("GRANT {} TO flowdesk_schema_owner WITH INHERIT FALSE, SET TRUE").format(
+                    sql.Identifier(definer)
+                )
+            )
+        for login, password in (
+            (DB_RUNTIME, settings.db_password.get_secret_value()),
+            (DB_MIGRATOR, migration_password),
+        ):
+            conn.execute(
+                sql.SQL("ALTER ROLE {} PASSWORD {}").format(
+                    sql.Identifier(login), sql.Literal(password)
+                )
+            )
         conn.execute("ALTER DATABASE flowdesk OWNER TO flowdesk_schema_owner")
         conn.execute("REVOKE ALL ON DATABASE flowdesk FROM PUBLIC")
         conn.execute("REVOKE ALL ON DATABASE flowdesk FROM flowdesk_runtime")
         conn.execute("GRANT CONNECT ON DATABASE flowdesk TO flowdesk_runtime")
+        conn.execute("GRANT CONNECT ON DATABASE flowdesk TO flowdesk_migrator")
         conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         conn.execute("CREATE SCHEMA IF NOT EXISTS extensions AUTHORIZATION flowdesk_schema_owner")
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions")
@@ -69,9 +93,14 @@ def main() -> None:
     try:
         settings = Settings.from_env()
         admin = os.environ["FLOWDESK_BOOTSTRAP_PASSWORD"]
-        if len(admin) < 16 or admin == settings.db_password.get_secret_value():
+        migration = os.environ["FLOWDESK_MIGRATION_PASSWORD"]
+        if (
+            len(admin) < 16
+            or len(migration) < 24
+            or len({admin, migration, settings.db_password.get_secret_value()}) != 3
+        ):
             raise ValueError("bootstrap credential policy")
-        provision(settings, admin)
+        provision(settings, admin, migration)
         asyncio.run(database_evidence(settings))
     except Exception as exc:
         raise SystemExit(f"bootstrap failed ({type(exc).__name__})") from None

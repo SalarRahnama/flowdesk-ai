@@ -10,13 +10,14 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "infra/docker/compose.yaml"
+CP01_BASELINE = "39decbd6d4ddb64163e06cbf424de003f91a585c"
 RECOVERY_SECONDS = 180
-SERVICES = {"api", "web", "worker", "db", "redis", "bootstrap"}
+SERVICES = {"api", "web", "worker", "db", "redis", "bootstrap", "migrate"}
 
 
 class SmokeError(RuntimeError):
@@ -58,10 +59,14 @@ def http(base, path):
 class Project:
     def __init__(self, evidence):
         self.name = f"flowdesk-cp01-{uuid4().hex[:12]}"
-        self.secrets = [secrets.token_hex(24), secrets.token_hex(24)]
+        self.secrets = [secrets.token_hex(32) for _ in range(4)]
         self.env = os.environ | {
             "POSTGRES_PASSWORD": self.secrets[0],
             "FLOWDESK_DATABASE_PASSWORD": self.secrets[1],
+            "FLOWDESK_MIGRATION_PASSWORD": self.secrets[2],
+            "FLOWDESK_CSRF_KEY": self.secrets[3],
+            "FLOWDESK_AUTH_MODE": "test",
+            "FLOWDESK_LOGIN_WINDOW_SECONDS": "3",
         }
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -78,7 +83,7 @@ class Project:
         with self.evidence.open("a", encoding="utf-8") as file:
             file.write(value + "\n")
 
-    def command(self, *args, timeout=90, allowed=(0,)):
+    def command(self, *args, timeout=90, allowed=(0,), input_text=None):
         result = subprocess.run(
             args,
             cwd=ROOT,
@@ -87,6 +92,7 @@ class Project:
             text=True,
             encoding="utf-8",
             errors="replace",
+            input=input_text,
             timeout=timeout,
             check=False,
         )
@@ -97,7 +103,7 @@ class Project:
             raise SmokeError(f"{' '.join(args[:7])}: exit {result.returncode}\n{output[-6000:]}")
         return result.stdout.strip()
 
-    def compose(self, *args, timeout=90):
+    def compose(self, *args, timeout=90, allowed=(0,), input_text=None):
         return self.command(
             "docker",
             "compose",
@@ -107,10 +113,12 @@ class Project:
             str(COMPOSE),
             *args,
             timeout=timeout,
+            allowed=allowed,
+            input_text=input_text,
         )
 
     def services(self):
-        return self.compose("ps", "--all", "--format", "json")
+        return self.compose("ps", "--all", "--format", "{{.Service}} {{.State}} {{.Health}}")
 
     def members(self, resource_type):
         operation = (
@@ -412,6 +420,28 @@ class Project:
             database="unavailable" if service == "db" else "available",
             redis="unavailable" if service == "redis" else "available",
         )
+        if service == "redis":
+            with urlopen(self.base + "/api/v1/auth/csrf", timeout=5) as response:
+                token = json.load(response)["csrf_token"]
+                cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+            request = Request(
+                self.base + "/api/v1/auth/login",
+                data=b'{"email":"throttle@flowdesk.test","password":"synthetic"}',
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": self.base,
+                    "Cookie": cookie,
+                    "X-CSRF-Token": token,
+                },
+            )
+            try:
+                with urlopen(request, timeout=7) as response:
+                    status = response.status
+            except HTTPError as exc:
+                with exc:
+                    status = exc.code
+            require(status == 503, "login was not fail-closed during the Redis outage")
+            self.log(kind="login_limiter_outage", status=status)
         self.check_ownership(service)
         self.compose("start", service)
         self.observe(f"{service}_recovered", ready=True)
@@ -428,6 +458,115 @@ class Project:
             )
             self.simple_success("redis_reconnect")
 
+    def verify_migrations(self):
+        run = ("run", "--rm", "--no-deps", "-T", "migrate")
+        self.compose("up", "--no-build", "--wait", "--wait-timeout", "65", "db")
+        original_db = self.check_ownership("db")["Id"]
+        cp01_source = self.command(
+            "git",
+            "-C",
+            str(ROOT),
+            "show",
+            f"{CP01_BASELINE}:apps/api/src/flowdesk/bootstrap.py",
+        )
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "bootstrap",
+            "python",
+            "-c",
+            "__package__ = 'flowdesk'\n" + cp01_source,
+        )
+        self.compose(
+            *run,
+            "python",
+            "-c",
+            "import psycopg; from flowdesk.settings import Settings; "
+            "conn = psycopg.connect(**Settings.from_env().db_options()); "
+            "assert conn.execute(\"SELECT to_regnamespace('flowdesk_identity_data'), "
+            "to_regrole('flowdesk_migrator')\").fetchone() == (None, None); conn.close()",
+        )
+        self.compose("up", "--no-build", "--wait", "--wait-timeout", "65", "bootstrap")
+        self.compose(
+            *run,
+            "python",
+            "-c",
+            "import asyncio; from flowdesk.health import database_evidence; "
+            "from flowdesk.settings import Settings; "
+            "assert asyncio.run(database_evidence(Settings.from_env()))['distance'] == 4",
+        )
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "downgrade-empty")
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "upgrade")
+        require(
+            original_db == self.check_ownership("db")["Id"], "upgrade replaced the CP01 database"
+        )
+        self.log(
+            kind="identity_migrations",
+            cp01_vector_before=True,
+            upgraded=True,
+            repeated=True,
+            empty_downgrade_and_restore=True,
+        )
+
+    def identity(self):
+        run = ("run", "--rm", "--no-deps", "-T", "migrate")
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "-e",
+            "FLOWDESK_AUTH_MODE=production",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.staff_operator",
+            "seed",
+            allowed=(1,),
+        )
+        password = secrets.token_urlsafe(27)
+        self.secrets.append(password)
+        for _ in range(2):
+            self.compose(
+                *run,
+                "python",
+                "-m",
+                "flowdesk.staff_operator",
+                "seed",
+                "--test-password-stdin",
+                input_text=password + "\n",
+            )
+        # A nonempty downgrade must refuse without modifying the schema.
+        self.compose(*run, "python", "-m", "flowdesk.migrate", "downgrade-empty", allowed=(1,))
+        self.log(kind="identity_migration_nonempty", rejected=True)
+
+        node = self.env.get("FLOWDESK_NODE", "node")
+        screenshot = self.evidence.with_name(f"{self.evidence.stem}-staff.png")
+        browser = self.command(
+            node,
+            str(ROOT / "apps/web/scripts/identity-smoke.mjs"),
+            self.base,
+            str(screenshot),
+            timeout=85,
+            input_text=password + "\n",
+        )
+        self.log(kind="identity_browser", **json.loads(browser))
+        source = (ROOT / "scripts/identity_integration.py").read_text(encoding="utf-8")
+        result = self.compose(
+            *run,
+            "python",
+            "-c",
+            source,
+            self.base,
+            timeout=160,
+            input_text=password + "\n",
+        )
+        self.log(kind="identity_tests", output=result)
+
     def run(self, rebuild):
         self.verify_safe_project()
         self.started_cleanup_scope = True
@@ -440,15 +579,16 @@ class Project:
             no_cache=rebuild,
             duration_ms=round((time.monotonic() - build_started) * 1000),
         )
+        self.verify_migrations()
         self.compose("up", "--no-build", "--wait", "--wait-timeout", "180", timeout=200)
         for service in sorted(SERVICES):
             info = self.check_ownership(service)
             state = info["State"]
             health = state.get("Health", {}).get("Status")
-            if service == "bootstrap":
+            if service in {"bootstrap", "migrate"}:
                 require(
                     state["Status"] == "exited" and state["ExitCode"] == 0,
-                    "bootstrap failed",
+                    f"{service} failed",
                 )
             else:
                 require(state["Running"] and health == "healthy", f"{service} unhealthy")
@@ -466,6 +606,17 @@ class Project:
                 require(
                     info["Config"]["User"] not in {"", "0", "root"},
                     "unexpected root runtime",
+                )
+            if service in {"api", "worker"}:
+                names = {entry.partition("=")[0] for entry in info["Config"]["Env"]}
+                require(
+                    not names
+                    & {
+                        "FLOWDESK_MIGRATION_PASSWORD",
+                        "FLOWDESK_BOOTSTRAP_PASSWORD",
+                        "POSTGRES_PASSWORD",
+                    },
+                    "privileged credential reached runtime",
                 )
             self.log(
                 kind="service",
@@ -496,6 +647,7 @@ class Project:
         self.duplicate_and_graceful()
         self.outage("db")
         self.outage("redis")
+        self.identity()
 
 
 def main():

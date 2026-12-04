@@ -7,6 +7,7 @@ DB_NAME = "flowdesk"
 DB_RUNTIME = "flowdesk_runtime"
 DB_BOOTSTRAP = "flowdesk_bootstrap"
 DB_OWNER = "flowdesk_schema_owner"
+DB_MIGRATOR = "flowdesk_migrator"
 
 
 class Settings(BaseModel):

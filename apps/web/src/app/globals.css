@@ -31,3 +31,19 @@ dd { margin: 0; font-size: .9rem; padding: .3rem .6rem; border-radius: .4rem; ba
 dd[data-state="available"] { background: #e4f6ed; color: #145b3e; }
 dd[data-state="unavailable"] { background: #fcebec; color: #9c252d; }
 footer { border-top: 1px solid #e4e9f1; padding-block: .9rem; color: #475675; font-size: .85rem; }
+
+.staff-page { max-width: 32rem; }
+.staff-page .mark { background: #007bff; }
+.staff-card { margin-block: 2rem 1rem; padding: clamp(1.25rem, 5vw, 2rem); background: white; border: 1px solid #dae2ef; border-radius: .9rem; box-shadow: 0 .4rem 1.5rem #17233c0c; }
+.staff-card h1 { font-size: clamp(1.9rem, 6vw, 2.45rem); }
+.staff-card label { display: block; margin-top: 1rem; font-weight: 650; }
+.staff-card input, .staff-card select { display: block; width: 100%; min-height: 2.75rem; margin-block: .35rem .85rem; padding: .55rem .7rem; border: 1px solid #8997ae; border-radius: .4rem; background: white; color: #17233c; font: inherit; }
+.staff-card :is(input, select):focus-visible, .staff-status-link:focus-visible { outline: 2px solid #1a5fed; outline-offset: 3px; }
+.staff-primary { width: 100%; margin-top: .5rem; border-color: #1a5fed; background: #1a5fed; color: white; font-weight: 680; }
+.staff-primary:hover { background: #154ec4; }
+.staff-card button:disabled { opacity: .7; cursor: wait; }
+.staff-org { padding: .75rem 1rem; margin-bottom: 1rem; background: #f3f6fb; border-radius: .45rem; }
+.staff-org h2 { margin: 0; font-size: 1.15rem; }
+.staff-org p { margin: .35rem 0 0; }
+.staff-error { color: #9c252d; }
+.staff-status-link { display: inline-block; margin-top: .75rem; color: #154ec4; }

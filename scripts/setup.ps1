@@ -71,4 +71,10 @@ if (-not (Test-Path -LiteralPath $envFile)) {
     @("POSTGRES_PASSWORD=$bootstrap", "FLOWDESK_DATABASE_PASSWORD=$runtime", 'FLOWDESK_WEB_HOST_PORT=3000') |
         Set-Content -LiteralPath $envFile -Encoding utf8NoBOM
 }
+foreach ($key in 'FLOWDESK_MIGRATION_PASSWORD', 'FLOWDESK_CSRF_KEY') {
+    if (-not (Select-String -Quiet -LiteralPath $envFile -Pattern "^$key=")) {
+        $value = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+        Add-Content -LiteralPath $envFile -Value "$key=$value" -Encoding utf8NoBOM
+    }
+}
 Write-Output 'FlowDesk toolchain, frozen dependencies, and local .env are ready.'
