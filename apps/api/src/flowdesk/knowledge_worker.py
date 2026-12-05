@@ -6,6 +6,7 @@ import os
 import re
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import asdict
 from threading import Event, Thread, get_ident
 from uuid import UUID
@@ -16,13 +17,17 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from redis.exceptions import RedisError
 
+from .knowledge_parse import PARSERS, build_chunks
+from .knowledge_parser import parse
 from .knowledge_source import (
+    MAX_UPLOAD_BYTES,
     PARSER,
     PROFILE,
     DeterministicEmbedding,
     LocalBlobStore,
     SourceError,
     chunks,
+    digest,
 )
 from .settings import Settings
 
@@ -47,7 +52,7 @@ def claim(conn, job_id: UUID):
 def finish(conn, job_id: UUID, generation: int, output):
     return conn.execute(
         f"SELECT {SCHEMA}.finish_job(%s,%s,%s) AS accepted",
-        (job_id, generation, Jsonb([asdict(chunk) for chunk in output])),
+        (job_id, generation, Jsonb(output)),
     ).fetchone()["accepted"]
 
 
@@ -56,6 +61,92 @@ def fail(conn, job_id: UUID, generation: int, error: SourceError):
         f"SELECT {SCHEMA}.fail_job(%s,%s,%s) AS accepted",
         (job_id, generation, error.code),
     ).fetchone()["accepted"]
+
+
+def renew(conn, job_id: UUID, generation: int) -> bool:
+    return conn.execute(
+        f"SELECT {SCHEMA}.renew_job(%s,%s) AS accepted", (job_id, generation)
+    ).fetchone()["accepted"]
+
+
+@contextmanager
+def heartbeat(settings, job_id, generation):
+    stop, lost = Event(), Event()
+
+    def run():
+        while not stop.wait(4):
+            try:
+                with connect(settings) as conn:
+                    alive = renew(conn, job_id, generation)
+            except psycopg.Error:
+                alive = False
+            logger.info(
+                "knowledge_renew job=%s generation=%d accepted=%s", job_id, generation, alive
+            )
+            if not alive:
+                lost.set()
+                return
+
+    thread = Thread(target=run, daemon=True)
+    thread.start()
+    try:
+        yield lost
+    finally:
+        stop.set()
+        thread.join(timeout=5)
+
+
+def process_source(settings, store, lease, job_id, barrier):
+    revision = lease["parser_revision"]
+    modern = revision in PARSERS
+    if (
+        lease["embedding_profile"] != PROFILE
+        or lease["mime_type"] != (PARSERS[revision] if modern else "text/plain")
+        or not (modern or revision == PARSER)
+    ):
+        raise SourceError("invalid_contract")
+    source_key = (lease["org_id"], lease["blob_key"], lease["source_checksum"])
+    if modern:
+        store = LocalBlobStore(store.root, MAX_UPLOAD_BYTES)
+    source = store.read(*source_key)
+    if len(source) != lease["source_bytes"]:
+        raise SourceError("source_integrity")
+    if not modern:
+        return [asdict(chunk) for chunk in chunks(source, DeterministicEmbedding())]
+    with heartbeat(settings, job_id, lease["generation"]) as lost:
+        if barrier.scenario == "long" and lease["generation"] == 1:
+            barrier.wait(lease["generation"], "renewing")
+        started = time.monotonic()
+        pages = parse(revision, source, lost)
+        parsed = time.monotonic()
+        output = build_chunks(pages, revision, DeterministicEmbedding())
+        normalized = "\n\n".join(pages)
+        checksum = digest(normalized.encode())
+        del source
+        store.read(*source_key)
+        if lost.is_set():
+            raise SourceError("lease_lost")
+        logger.info(
+            "knowledge_parse job=%s generation=%d parser=%s bytes=%d chars=%d chunks=%d "
+            "parse_ms=%d chunk_embed_ms=%d",
+            job_id,
+            lease["generation"],
+            revision,
+            lease["source_bytes"],
+            len(normalized),
+            len(output),
+            round((parsed - started) * 1000),
+            round((time.monotonic() - parsed) * 1000),
+        )
+    with connect(settings) as conn:
+        if not renew(conn, job_id, lease["generation"]):
+            raise SourceError("lease_lost")
+    return {
+        "chunks": [asdict(chunk) for chunk in output],
+        "source_checksum": lease["source_checksum"],
+        "normalized_checksum": checksum,
+        "normalized_chars": len(normalized),
+    }
 
 
 def publish_slots(conn) -> list[UUID]:
@@ -163,17 +254,13 @@ def process(settings: Settings, redis, store: LocalBlobStore, job_id: UUID) -> N
     try:
         if barrier.scenario == "exhaust" or (barrier.scenario == "transient" and generation == 1):
             raise SourceError("storage_unavailable")
-        if (lease["mime_type"], lease["parser_revision"], lease["embedding_profile"]) != (
-            "text/plain",
-            PARSER,
-            PROFILE,
-        ):
-            raise SourceError("invalid_contract")
-        source = store.read(lease["org_id"], lease["blob_key"], lease["source_checksum"])
-        if len(source) != lease["source_bytes"]:
-            raise SourceError("source_integrity")
-        output = chunks(source, DeterministicEmbedding())
+        output = process_source(settings, store, lease, job_id, barrier)
+        if barrier.scenario == "withdraw_during_parse":
+            barrier.wait(generation, "before_finish")
     except SourceError as error:
+        if error.code == "lease_lost":
+            logger.info("knowledge_lease_lost job=%s generation=%d", job_id, generation)
+            return
         with connect(settings) as conn:
             recorded = fail(conn, job_id, generation, error)
         logger.info(

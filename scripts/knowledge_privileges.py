@@ -19,7 +19,12 @@ from flowdesk.settings import Settings
 
 CFG = Settings.from_env()
 A, B = UUID(int=101), UUID(int=102)
-DATA = ("knowledge_documents", "knowledge_document_versions", "knowledge_chunks", "durable_jobs")
+DATA = (
+    "knowledge_documents",
+    "knowledge_document_versions",
+    "knowledge_chunks",
+    "durable_jobs",
+)
 assert os.getenv("FLOWDESK_AUTH_MODE") == "test" and "-cp01-" in CFG.queue_namespace
 
 
@@ -71,6 +76,13 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
             ("finish_job", "flowdesk_job_writer", True, False),
             ("fail_job", "flowdesk_job_writer", True, False),
             ("publish_due", "flowdesk_job_dispatch", False, True),
+            ("renew_job", "flowdesk_job_writer", True, False),
+            ("processing_denial", "flowdesk_job_writer", False, False),
+            ("staff_actor", "flowdesk_knowledge_http", False, False),
+            ("prepare_upload", "flowdesk_knowledge_http", False, False),
+            ("accept_upload", "flowdesk_knowledge_http", False, False),
+            ("read_inventory", "flowdesk_knowledge_http", False, False),
+            ("change_publication", "flowdesk_knowledge_http", False, False),
         }
         assert all(
             definer and settings == ["search_path=pg_catalog, pg_temp"] and not public
@@ -79,15 +91,17 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
         assert (
             conn.scalar(
                 text("""SELECT count(*) FROM pg_default_acl d
-            WHERE d.defaclrole IN ('flowdesk_job_writer'::regrole,'flowdesk_job_dispatch'::regrole)
+            WHERE d.defaclrole IN ('flowdesk_job_writer'::regrole,'flowdesk_job_dispatch'::regrole,
+                                   'flowdesk_knowledge_http'::regrole)
               AND d.defaclnamespace=0 AND d.defaclobjtype='f'
               AND NOT EXISTS (SELECT FROM aclexplode(d.defaclacl) a WHERE a.grantee=0)""")
             )
-            == 2
+            == 3
         )
         for role in (
             "flowdesk_job_writer",
             "flowdesk_job_dispatch",
+            "flowdesk_knowledge_http",
             "flowdesk_worker",
             "flowdesk_scheduler",
         ):
@@ -149,7 +163,10 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
                     actual = conn.execute(
                         f"SELECT DISTINCT org_id FROM {SCHEMA}.{table}"
                     ).fetchall()
-                    assert actual == ([] if expected is None else [(expected,)]), (table, context)
+                    assert actual == ([] if expected is None else [(expected,)]), (
+                        table,
+                        context,
+                    )
             conn.execute("SELECT set_config('flowdesk.org_id',%s,true)", (str(A),))
             try:
                 with conn.transaction():
@@ -211,6 +228,7 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
             "SET ROLE flowdesk_worker",
             "SET ROLE flowdesk_scheduler",
             "SET ROLE flowdesk_job_writer",
+            "SET ROLE flowdesk_knowledge_http",
         ):
             try:
                 with conn.transaction():
@@ -225,7 +243,7 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
                 "force_rls": 4,
                 "tenant_tables": 4,
                 "composite_fk_denials": 4,
-                "runtime_denials": 7,
+                "runtime_denials": 8,
                 "scope_and_overlap": True,
                 "symlink_denied": True,
                 "orphan_grace_and_live_reference": True,

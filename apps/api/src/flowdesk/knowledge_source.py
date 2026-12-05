@@ -15,7 +15,9 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 MAX_BYTES = 64 * 1024
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 CHUNK_SIZE = 512
+MAX_CHUNK_CHARS = 2400
 DIMENSION = 16
 PARSER = "txt-lf-v1"
 PROFILE = "offline-sha256-unit-v1"
@@ -33,10 +35,10 @@ class BlobStore(Protocol):
     def read(self, org_id: UUID, key: str, checksum: str) -> bytes: ...
 
 
-def validate_size(content: bytes) -> None:
+def validate_size(content: bytes, limit: int = MAX_BYTES) -> None:
     if not content:
         raise SourceError("empty_source")
-    if len(content) > MAX_BYTES:
+    if len(content) > limit:
         raise SourceError("source_too_large")
 
 
@@ -52,10 +54,11 @@ def validate_key(org_id: UUID, key: str) -> None:
 class LocalBlobStore:
     """Use descriptor-relative, no-follow operations inside a dedicated Linux volume."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, limit: int = MAX_BYTES):
         if not root.is_absolute() or len(root.parts) < 2 or ".." in root.parts:
             raise SourceError("invalid_storage_root")
         self.root = root
+        self.limit = limit
 
     @contextmanager
     def directory(self) -> Iterator[int]:
@@ -73,7 +76,7 @@ class LocalBlobStore:
             os.close(current)
 
     def put(self, org_id: UUID, content: bytes) -> tuple[str, str]:
-        validate_size(content)
+        validate_size(content, self.limit)
         key = f"{org_id.hex}.{uuid4().hex}"
         staging = f".{key}.part"
         checksum = digest(content)
@@ -119,15 +122,17 @@ class LocalBlobStore:
             ):
                 if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                     raise SourceError("invalid_blob_key")
-                content = stream.read(MAX_BYTES + 1)
+                content = stream.read(self.limit + 1)
         except OSError as error:
             code = (
                 "invalid_blob_key"
                 if error.errno in {errno.ELOOP, errno.ENOTDIR}
+                else "source_missing"
+                if error.errno == errno.ENOENT and self.limit > MAX_BYTES
                 else "storage_unavailable"
             )
             raise SourceError(code) from None
-        if len(content) > MAX_BYTES or digest(content) != checksum:
+        if len(content) > self.limit or digest(content) != checksum:
             raise SourceError("source_integrity")
         return content
 
@@ -163,7 +168,7 @@ class DeterministicEmbedding:
     distance_metric = "cosine"
 
     def embed(self, text: str) -> tuple[float, ...]:
-        if not 0 < len(text) <= CHUNK_SIZE:
+        if not 0 < len(text) <= MAX_CHUNK_CHARS:
             raise SourceError("invalid_chunk")
         hashed = hashlib.sha256(text.encode("utf-8")).digest()
         values = tuple(int.from_bytes(hashed[i : i + 2], "big") - 32767.5 for i in range(0, 32, 2))
@@ -179,6 +184,7 @@ class Chunk:
     content: str
     checksum: str
     embedding: tuple[float, ...]
+    source_page: int | None = None
 
 
 def chunks(content: bytes, provider: EmbeddingProvider) -> list[Chunk]:

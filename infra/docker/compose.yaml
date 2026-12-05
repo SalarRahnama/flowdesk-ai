@@ -62,6 +62,16 @@ services:
       FLOWDESK_PUBLIC_ORIGIN: "http://127.0.0.1:${FLOWDESK_WEB_HOST_PORT:-3000}"
       FLOWDESK_CSRF_KEY: "${FLOWDESK_CSRF_KEY:?set a cryptographically random 32-byte hex key}"
       FLOWDESK_LOGIN_WINDOW_SECONDS: "${FLOWDESK_LOGIN_WINDOW_SECONDS:-300}"
+      FLOWDESK_SOURCE_ROOT: /var/lib/flowdesk/source
+      FLOWDESK_KNOWLEDGE_FILE_BYTES: "${FLOWDESK_KNOWLEDGE_FILE_BYTES:-10485760}"
+      FLOWDESK_KNOWLEDGE_ACTIVE: "${FLOWDESK_KNOWLEDGE_ACTIVE:-4}"
+      FLOWDESK_KNOWLEDGE_PENDING: "${FLOWDESK_KNOWLEDGE_PENDING:-4}"
+      FLOWDESK_KNOWLEDGE_VERSIONS: "${FLOWDESK_KNOWLEDGE_VERSIONS:-64}"
+      FLOWDESK_KNOWLEDGE_STORAGE: "${FLOWDESK_KNOWLEDGE_STORAGE:-67108864}"
+      FLOWDESK_KNOWLEDGE_ATTEMPTS: "${FLOWDESK_KNOWLEDGE_ATTEMPTS:-3}"
+      FLOWDESK_KNOWLEDGE_DEADLINE: "${FLOWDESK_KNOWLEDGE_DEADLINE:-300}"
+    volumes:
+      - source:/var/lib/flowdesk/source
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -94,7 +104,7 @@ services:
     image: "${COMPOSE_PROJECT_NAME}-api:cp01"
     pull_policy: never
     init: true
-    command: ["dramatiq", "flowdesk.worker", "--processes", "1", "--threads", "2", "--worker-shutdown-timeout", "25000"]
+    command: ["dramatiq", "flowdesk.worker", "--processes", "1", "--threads", "${FLOWDESK_KNOWLEDGE_WORKER_THREADS:-2}", "--worker-shutdown-timeout", "25000"]
     stop_grace_period: 32s
     environment:
       <<: *runtime-settings
@@ -102,17 +112,47 @@ services:
       FLOWDESK_SCHEDULER_PASSWORD: "${FLOWDESK_SCHEDULER_PASSWORD:-}"
       FLOWDESK_SOURCE_ROOT: /var/lib/flowdesk/source
       FLOWDESK_AUTH_MODE: "${FLOWDESK_AUTH_MODE:-development}"
+      FLOWDESK_KNOWLEDGE_WORKER_THREADS: "${FLOWDESK_KNOWLEDGE_WORKER_THREADS:-2}"
     volumes:
       - source:/var/lib/flowdesk/source:ro
+      - parser-socket:/var/lib/flowdesk/parser:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+      parser:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-m", "flowdesk.probe", "worker-health"]
       interval: 3s
       timeout: 3s
+      retries: 20
+
+  parser:
+    platform: linux/amd64
+    image: "${COMPOSE_PROJECT_NAME}-api:cp01"
+    pull_policy: never
+    user: "10002:10001"
+    init: true
+    command: ["python", "-m", "flowdesk.knowledge_parser", "serve"]
+    environment:
+      FLOWDESK_KNOWLEDGE_PARSE_CHARS: "${FLOWDESK_KNOWLEDGE_PARSE_CHARS:-1000000}"
+    network_mode: none
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 16
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    volumes:
+      - parser-socket:/var/lib/flowdesk/parser
+    healthcheck:
+      test: ["CMD", "test", "-S", "/var/lib/flowdesk/parser/parse.sock"]
+      interval: 3s
+      timeout: 2s
       retries: 20
 
   web:
@@ -123,6 +163,8 @@ services:
       - "127.0.0.1:${FLOWDESK_WEB_HOST_PORT:-3000}:3000"
     environment:
       FLOWDESK_API_INTERNAL_URL: http://api:8000
+      FLOWDESK_KNOWLEDGE_FILE_BYTES: "${FLOWDESK_KNOWLEDGE_FILE_BYTES:-10485760}"
+      FLOWDESK_KNOWLEDGE_ACTIVE: "${FLOWDESK_KNOWLEDGE_ACTIVE:-4}"
     depends_on:
       api:
         condition: service_started
@@ -136,3 +178,4 @@ volumes:
   postgres:
   broker:
   source:
+  parser-socket:

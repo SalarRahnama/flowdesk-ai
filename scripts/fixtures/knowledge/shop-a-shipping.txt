@@ -1,0 +1,6 @@
+Parcel delivery at Paper Comet
+
+Standard orders leave our fictional warehouse within three business days.
+For island deliveries, allow two additional business days.
+
+تأخیر سفارش: Send the ticket to the shipping team for manual review.

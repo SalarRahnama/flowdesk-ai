@@ -15,6 +15,7 @@ DEFINERS = (
     "flowdesk_intake",
     "flowdesk_job_writer",
     "flowdesk_job_dispatch",
+    "flowdesk_knowledge_http",
 )
 
 

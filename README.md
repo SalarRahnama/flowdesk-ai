@@ -4,7 +4,7 @@ FlowDesk AI is a multi-tenant support operations workspace for ecommerce teams. 
 
 **CP02 support workspace.** The inbox, customer directory, order details, read-only team roster, and public support form use real API operations and synthetic demo data. Public requests record unverified claims. Staff replies are recorded locally. [Workspace](docs/checkpoints/CP02-D.md) · [Qualification](docs/checkpoints/CP02-E.md)
 
-**CP03-A ingestion foundation.** The local operator can stage synthetic TXT policy sources with durable PostgreSQL jobs. Existing local environments need the distinct worker and scheduler passwords provisioned by `scripts/setup.ps1`. [Ingestion and qualification](docs/checkpoints/CP03-A.md)
+**CP03-B knowledge ingestion.** Administrators can upload private PDF, UTF-8 TXT, and Markdown versions, inspect staged chunks and job status, and explicitly publish or withdraw policies. Parsing runs in a network-isolated Linux container. The deterministic vector profile supports lifecycle qualification. [Ingestion and qualification](docs/checkpoints/CP03-B.md)
 
 ## Try the isolated workspace
 

@@ -26,6 +26,9 @@ MAINTENANCE_CHANCE = 1_000_000
 BARRIER_SECONDS = 20
 logger = logging.getLogger(__name__)
 
+if os.getenv("FLOWDESK_KNOWLEDGE_WORKER_THREADS", "2") not in {"1", "2"}:
+    raise ValueError("Invalid worker thread limit")
+
 
 class Mode(StrEnum):
     SUCCESS = "success"
@@ -157,7 +160,7 @@ def smoke(job_id: str, mode: str) -> None:
         wait_at_barrier(key, "after_receipt", attempt)
 
 
-@dramatiq.actor(queue_name="knowledge", max_retries=0, time_limit=27_000)
+@dramatiq.actor(queue_name="knowledge", max_retries=0, time_limit=85_000)
 def ingest_knowledge(job_id: str = "", *extra, **metadata) -> None:
     if extra or metadata:
         return

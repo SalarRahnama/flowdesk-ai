@@ -32,6 +32,8 @@ The Dramatiq 2.x guide documents delayed messages, retry backoff, dead-letter ex
 
 The small Linux-contained worker retains the existing deployment and lockfiles. CP03-A uses standard-library storage and embedding code with existing database dependencies. Production scale, backup recovery and external-effect reconciliation require separate qualification. [CP01 implementation](checkpoints/CP01.md) · [CP03-A implementation](checkpoints/CP03-A.md)
 
+CP03-B uses pinned pypdf 7.2.0 for text-bearing PDFs. The BSD-3-Clause library provides page-level extraction without a native parser dependency. Decompression and PDF object traversal take place in the isolated Linux parser service with independent resource limits. [Package metadata](https://pypi.org/project/pypdf/7.2.0/) · [Extraction limits](https://pypdf.readthedocs.io/en/stable/user/extract-text.html)
+
 ## Identity, contracts and persistence alternatives
 
 Use server-side opaque cookie sessions with database revocation, same-origin routing and CSRF controls. Compare self-contained JWTs, which complicate immediate revocation, and managed OIDC, which adds external dependency and provisioning but becomes attractive for MFA and enterprise SSO. CP02 validates session rotation, membership revocation, and organization selection. [Session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
