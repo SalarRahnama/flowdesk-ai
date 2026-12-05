@@ -9,5 +9,6 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --locked --no-dev --no-install-project --no-cache
 COPY src ./src
+RUN install -d -m 0700 -o 10001 -g 10001 /var/lib/flowdesk/source
 USER 10001:10001
 CMD ["uvicorn", "flowdesk.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

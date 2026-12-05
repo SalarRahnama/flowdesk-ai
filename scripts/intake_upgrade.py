@@ -8,7 +8,13 @@ import sys
 from sqlalchemy import select, text
 
 from flowdesk import identity_schema, support_schema
-from flowdesk.migrate import INTAKE_REVISION, REVISION, SUPPORT_REVISION, owner_engine
+from flowdesk.migrate import (
+    INTAKE_REVISION,
+    QUALIFIED_SUPPORT_REVISION,
+    REVISION,
+    SUPPORT_REVISION,
+    owner_engine,
+)
 
 mode = sys.argv[1]
 expected = {
@@ -16,6 +22,7 @@ expected = {
     "after": REVISION,
     "intake": INTAKE_REVISION,
     "qualified": REVISION,
+    "cp02e": QUALIFIED_SUPPORT_REVISION,
 }[mode]
 assert os.environ.get("FLOWDESK_AUTH_MODE") == "test"
 with owner_engine().begin() as conn:
@@ -28,7 +35,7 @@ with owner_engine().begin() as conn:
             keys = ", ".join(column.name for column in table.primary_key.columns)
             rows = (
                 conn.execute(text(f"SELECT to_jsonb(t) FROM {table.fullname} t ORDER BY {keys}"))
-                if mode in {"intake", "qualified"}
+                if mode in {"intake", "qualified", "cp02e"}
                 else conn.execute(select(table).order_by(*table.primary_key.columns))
             ).all()
             assert rows, f"Expected populated table {table.name}"
@@ -45,7 +52,7 @@ with owner_engine().begin() as conn:
             ("flowdesk_support", "ticket_messages", "claimed_contact IS NOT NULL"),
         ):
             assert conn.scalar(text(f"SELECT count(*) FROM {schema}.{table} WHERE {changed}")) == 0
-    elif mode in {"intake", "qualified"}:
+    elif mode in {"intake", "qualified", "cp02e"}:
         assert (
             conn.scalar(
                 text(

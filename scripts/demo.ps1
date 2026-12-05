@@ -55,6 +55,13 @@ if ($Action -eq 'ShowPassword') {
 }
 
 $required = @('POSTGRES_PASSWORD','FLOWDESK_DATABASE_PASSWORD','FLOWDESK_MIGRATION_PASSWORD','FLOWDESK_CSRF_KEY')
+if ($Action -in 'Start','Upgrade') {
+    foreach ($key in 'FLOWDESK_WORKER_PASSWORD','FLOWDESK_SCHEDULER_PASSWORD') {
+        if (-not $state.env.ContainsKey($key)) { $state.env[$key] = Protect-Value (Get-Secret) }
+        $required += $key
+    }
+    $state | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8
+}
 foreach ($key in $required) {
     [Environment]::SetEnvironmentVariable($key,
         (ConvertFrom-SecureString -SecureString (ConvertTo-SecureString -String $state.env[$key]) -AsPlainText), 'Process')

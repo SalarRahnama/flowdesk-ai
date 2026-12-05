@@ -45,6 +45,8 @@ services:
       <<: *runtime-settings
       FLOWDESK_BOOTSTRAP_PASSWORD: "${POSTGRES_PASSWORD:?set a bootstrap database password}"
       FLOWDESK_MIGRATION_PASSWORD: "${FLOWDESK_MIGRATION_PASSWORD:?set a migration database password}"
+      FLOWDESK_WORKER_PASSWORD: "${FLOWDESK_WORKER_PASSWORD:-}"
+      FLOWDESK_SCHEDULER_PASSWORD: "${FLOWDESK_SCHEDULER_PASSWORD:-}"
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +82,9 @@ services:
       <<: *runtime-settings
       FLOWDESK_MIGRATION_PASSWORD: "${FLOWDESK_MIGRATION_PASSWORD:?set a migration database password}"
       FLOWDESK_AUTH_MODE: "${FLOWDESK_AUTH_MODE:-development}"
+      FLOWDESK_SOURCE_ROOT: /var/lib/flowdesk/source
+    volumes:
+      - source:/var/lib/flowdesk/source
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -91,9 +96,16 @@ services:
     init: true
     command: ["dramatiq", "flowdesk.worker", "--processes", "1", "--threads", "2", "--worker-shutdown-timeout", "25000"]
     stop_grace_period: 32s
-    environment: *runtime-settings
+    environment:
+      <<: *runtime-settings
+      FLOWDESK_DATABASE_PASSWORD: "${FLOWDESK_WORKER_PASSWORD:-}"
+      FLOWDESK_SCHEDULER_PASSWORD: "${FLOWDESK_SCHEDULER_PASSWORD:-}"
+      FLOWDESK_SOURCE_ROOT: /var/lib/flowdesk/source
+      FLOWDESK_AUTH_MODE: "${FLOWDESK_AUTH_MODE:-development}"
+    volumes:
+      - source:/var/lib/flowdesk/source:ro
     depends_on:
-      bootstrap:
+      migrate:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -123,3 +135,4 @@ services:
 volumes:
   postgres:
   broker:
+  source:

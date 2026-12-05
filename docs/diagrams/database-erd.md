@@ -4,7 +4,8 @@ The [database catalog](../database.md) assigns columns, constraints, lifecycle a
 
 - **Implemented in CP02-A** · organizations, users, organization memberships, sessions.
 - **Implemented in CP02-B** · customers, tickets, ticket messages, internal notes, ticket events, orders, order items, fulfillments. The diagram's ticket–customer link is optional. There is no persisted ticket–order association.
-- **Proposed** · the other entities shown, including case access grants, financial records, knowledge, jobs, workflow, and external integrations.
+- **Implemented in CP03-A** · knowledge documents, private source versions, staged chunks and durable ingestion jobs.
+- **Proposed** · the other entities shown, including case access grants, financial records, workflow and external integrations.
 
 ```mermaid
 erDiagram
@@ -154,7 +155,7 @@ erDiagram
     ORGANIZATION_MEMBERSHIPS ||..o{ KNOWLEDGE_DOCUMENTS : uploads
     KNOWLEDGE_DOCUMENTS ||..o{ KNOWLEDGE_DOCUMENT_VERSIONS : versions
     KNOWLEDGE_DOCUMENT_VERSIONS ||..o{ KNOWLEDGE_CHUNKS : contains
-    KNOWLEDGE_DOCUMENT_VERSIONS |o..o{ DURABLE_JOBS : ingests
+    KNOWLEDGE_DOCUMENT_VERSIONS ||..o| DURABLE_JOBS : stages_in_cp03a
     TICKETS ||..o{ AI_WORKFLOW_RUNS : requests
     TICKET_MESSAGES ||..o{ AI_WORKFLOW_RUNS : triggers
     ORGANIZATION_MEMBERSHIPS |o..o{ AI_WORKFLOW_RUNS : initiates

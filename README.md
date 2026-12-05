@@ -4,6 +4,8 @@ FlowDesk AI is a multi-tenant support operations workspace for ecommerce teams. 
 
 **CP02 support workspace.** The inbox, customer directory, order details, read-only team roster, and public support form use real API operations and synthetic demo data. Public requests record unverified claims. Staff replies are recorded locally. [Workspace](docs/checkpoints/CP02-D.md) · [Qualification](docs/checkpoints/CP02-E.md)
 
+**CP03-A ingestion foundation.** The local operator can stage synthetic TXT policy sources with durable PostgreSQL jobs. Existing local environments need the distinct worker and scheduler passwords provisioned by `scripts/setup.ps1`. [Ingestion and qualification](docs/checkpoints/CP03-A.md)
+
 ## Try the isolated workspace
 
 On Windows with the Docker Linux engine available, start the dedicated synthetic demo. It prints the actual loopback URLs and preserves its own volumes across stops. Sign in as `shared@flowdesk.test` to compare Shop A’s administrator workspace with Shop B’s support workspace. `admin-a@flowdesk.test`, `agent-a@flowdesk.test`, `admin-b@flowdesk.test`, and `agent-b@flowdesk.test` are also available. Intake is enabled only for Shop A.
@@ -59,7 +61,7 @@ pwsh -NoProfile -File scripts/check.ps1 -Smoke
 
 Both commands run the OpenAPI regressions and compare a fresh FastAPI schema with the checked-in TypeScript contract. The verifier removes its temporary schema file. For manual checks and regeneration, pass an absolute path to a current UTF-8 schema file to `pnpm --dir apps/web contract:check "<schema.json>"` or `pnpm --dir apps/web contract:write "<schema.json>"` using the pinned pnpm executable.
 
-The second command additionally builds an isolated Compose project and checks migrations, staff authentication, tenant isolation, support constraints and ticket history, database and broker connectivity, worker recovery, dependency outages, the browser workspace and its final PostgreSQL effects. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines and browser screenshots under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
+The second command additionally builds an isolated Compose project and checks migrations, staff authentication, tenant isolation, support constraints and ticket history, database and broker connectivity, worker recovery, dependency outages, the browser workspace and its final PostgreSQL effects. It also checks durable TXT ingestion, lease recovery, fencing and job receipts. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines and browser screenshots under `.artifacts` and cleans up its own project.
 
 - [Documentation index](docs/index.md)
 - [Product requirements](docs/product-requirements.md) and [MVP scope](docs/mvp-scope.md)

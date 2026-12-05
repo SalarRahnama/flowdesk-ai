@@ -13,6 +13,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from knowledge_integration import KnowledgeExperiments
+
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "infra/docker/compose.yaml"
 CP01_BASELINE = "39decbd6d4ddb64163e06cbf424de003f91a585c"
@@ -59,7 +61,7 @@ def http(base, path):
 class Project:
     def __init__(self, evidence):
         self.name = f"flowdesk-cp01-{uuid4().hex[:12]}"
-        self.secrets = [secrets.token_hex(32) for _ in range(4)]
+        self.secrets = [secrets.token_hex(32) for _ in range(6)]
         self.fixture_password = secrets.token_urlsafe(27)
         self.secrets.append(self.fixture_password)
         self.env = os.environ | {
@@ -67,6 +69,8 @@ class Project:
             "FLOWDESK_DATABASE_PASSWORD": self.secrets[1],
             "FLOWDESK_MIGRATION_PASSWORD": self.secrets[2],
             "FLOWDESK_CSRF_KEY": self.secrets[3],
+            "FLOWDESK_WORKER_PASSWORD": self.secrets[4],
+            "FLOWDESK_SCHEDULER_PASSWORD": self.secrets[5],
             "FLOWDESK_AUTH_MODE": "test",
             "FLOWDESK_LOGIN_WINDOW_SECONDS": "3",
         }
@@ -722,6 +726,19 @@ class Project:
         snapshot = (*run, "-c", (ROOT / "scripts/intake_upgrade.py").read_text(encoding="utf-8"))
         db = self.check_ownership("db")["Id"]
         before = json.loads(self.compose(*snapshot, "qualified"))
+        self.compose(*migration, "downgrade-to-qualified-support-test")
+        require(
+            before == json.loads(self.compose(*snapshot, "cp02e")),
+            "CP03-A rollback changed CP02 rows",
+        )
+        self.compose(*migration, "upgrade")
+        require(
+            before == json.loads(self.compose(*snapshot, "qualified")),
+            "CP03-A upgrade changed CP02 rows",
+        )
+        self.log(
+            kind="cp03a_populated_upgrade", preserved_rows=before["counts"], database_unchanged=True
+        )
         self.compose(*migration, "downgrade-to-intake-test")
         require(
             before == json.loads(self.compose(*snapshot, "intake")), "CP02-C rollback changed rows"
@@ -876,6 +893,20 @@ class Project:
         self.business()
         self.qualify_populated_upgrade()
         self.workspace()
+        KnowledgeExperiments(self, wait_for, require).run()
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.migrate",
+            "downgrade-to-qualified-support-test",
+            allowed=(1,),
+        )
+        self.log(kind="knowledge_populated_downgrade", rejected=True)
 
 
 def main():

@@ -5,15 +5,18 @@ import logging
 import os
 import time
 from enum import StrEnum
+from pathlib import Path
 from threading import Event, Thread
 from uuid import UUID
 
 import dramatiq
 from dramatiq.brokers.redis import RedisBroker
-from dramatiq.middleware import Middleware
+from dramatiq.middleware import CurrentMessage, Middleware
 from redis import Redis
 from redis.exceptions import RedisError
 
+from .knowledge_source import LocalBlobStore
+from .knowledge_worker import Dispatcher, process
 from .settings import Settings
 
 TTL = 900
@@ -93,6 +96,7 @@ broker = RedisBroker(
     socket_timeout=2,
 )
 broker.add_middleware(WorkerHeartbeat(settings.queue_namespace, client))
+broker.add_middleware(CurrentMessage())
 dramatiq.set_broker(broker)
 
 RECORD_ATTEMPT = """
@@ -151,3 +155,27 @@ def smoke(job_id: str, mode: str) -> None:
     written = client.set(f"{key}:receipt", json.dumps(receipt), nx=True, ex=TTL)
     if written and attempt == 1 and scenario == Mode.AFTER_RECEIPT:
         wait_at_barrier(key, "after_receipt", attempt)
+
+
+@dramatiq.actor(queue_name="knowledge", max_retries=0, time_limit=27_000)
+def ingest_knowledge(job_id: str = "", *extra, **metadata) -> None:
+    if extra or metadata:
+        return
+    try:
+        identity = UUID(job_id)
+        if str(identity) != job_id or identity.version != 4:
+            return
+    except (AttributeError, TypeError, ValueError):
+        return
+    try:
+        process(
+            settings, client, LocalBlobStore(Path(os.environ["FLOWDESK_SOURCE_ROOT"])), identity
+        )
+    except Exception as error:
+        logger.warning(
+            "knowledge_attempt_interrupted job=%s type=%s", identity, type(error).__name__
+        )
+
+
+if os.environ.get("FLOWDESK_SOURCE_ROOT") and os.environ.get("FLOWDESK_SCHEDULER_PASSWORD"):
+    broker.add_middleware(Dispatcher(settings, ingest_knowledge.send))

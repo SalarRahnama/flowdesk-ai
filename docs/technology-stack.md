@@ -18,7 +18,7 @@ Sources and compatibility claims were reviewed on 2026-12-04. Version lines belo
 
 ## Worker and queue
 
-Use Redis (supported 7.4 or newer compatible line, subject to image/support/license review) with Dramatiq 2.x provisionally. Run the worker in Linux containers on Windows. CP01 uses a bounded worker smoke job. Durable jobs and reconciliation arrive with the workflows that need them.
+The pinned deployment uses Redis 8.6.8 and Dramatiq 2.2.1 in Linux containers. CP01 smoke receipts qualify transport. CP03-A uses PostgreSQL 17 and pgvector 0.8 for transactional ingestion and durable receipts, with Redis used to wake the existing worker. [CP03-A implementation and evidence](checkpoints/CP03-A.md)
 
 | Alternative | Durability, retry, delay and recovery | Windows and Docker | Operations, testability and maintenance |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Use Redis (supported 7.4 or newer compatible line, subject to image/support/lice
 
 The Dramatiq 2.x guide documents delayed messages, retry backoff, dead-letter expiry and best-effort actor time limits. Worker source shows acknowledgements after processing and a graceful-stop path. The Redis broker documents heartbeat and maintenance settings. This supports a conditional at-least-once handler model with possible loss on broker failure and no business-level exactly-once guarantee. Treat redelivery latency, connection recovery, shutdown timing, and tuning of the specific pinned broker and Linux image as unverified. Use the stub broker for handler unit tests and real Redis for the CP01 interruption, delay, retry and outage gates. Acknowledgement, redelivery and dead-letter handling are transport concerns. PostgreSQL owns accepted domain work and failed-job visibility starting in CP03. [Dramatiq guide](https://dramatiq.io/guide.html), [worker acknowledgement and shutdown](https://dramatiq.io/_modules/dramatiq/worker.html), [Redis broker options](https://dramatiq.io/reference.html#dramatiq.brokers.redis.RedisBroker), [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
-The small Linux-contained worker and ongoing release history justify trying Dramatiq over the broader Celery setup or maintenance-mode ARQ. The maintenance burden includes tracking Redis compatibility, retry policy and crash drills. Revisit the choice if CP01 cannot demonstrate bounded interruption recovery or the Redis operational cost outweighs scheduling benefits. See [CP01](checkpoints/CP01-plan.md) and [runtime candidates](development-environment.md#toolchain-for-cp01).
+The small Linux-contained worker retains the existing deployment and lockfiles. CP03-A uses standard-library storage and embedding code with existing database dependencies. Production scale, backup recovery and external-effect reconciliation require separate qualification. [CP01 implementation](checkpoints/CP01.md) · [CP03-A implementation](checkpoints/CP03-A.md)
 
 ## Identity, contracts and persistence alternatives
 
