@@ -716,6 +716,37 @@ class Project:
         )
         self.log(kind="intake_populated_downgrade", rejected=True)
 
+    def workspace(self):
+        run = ("run", "--rm", "--no-deps", "-T", "migrate", "python")
+        toggle = (*run, "-m", "flowdesk.staff_operator", "intake", "shop-a")
+        self.compose(*toggle, "enable")
+        node = self.env.get("FLOWDESK_NODE", "node")
+        screenshot_dir = self.evidence.with_name(f"{self.evidence.stem}-workspace")
+        try:
+            browser = json.loads(
+                self.command(
+                    node,
+                    str(ROOT / "apps/web/scripts/workspace-smoke.mjs"),
+                    self.base,
+                    str(screenshot_dir),
+                    timeout=235,
+                    input_text=self.fixture_password + "\n",
+                )
+            )
+            sql = (ROOT / "scripts/workspace_verify.py").read_text(encoding="utf-8")
+            verified = json.loads(
+                self.compose(*run, "-c", sql, input_text=json.dumps(browser), timeout=30)
+            )
+            self.log(
+                kind="workspace_browser",
+                browser=browser["browser"],
+                checks=browser["checks"],
+                screenshots=browser["screenshots"],
+                final_state=verified,
+            )
+        finally:
+            self.compose(*toggle, "disable")
+
     def run(self, rebuild):
         self.verify_safe_project()
         self.started_cleanup_scope = True
@@ -799,6 +830,7 @@ class Project:
         self.identity()
         self.support()
         self.business()
+        self.workspace()
 
 
 def main():

@@ -19,6 +19,8 @@ Capture actual status and environment for every check. Keep deterministic CI sep
 
 The CP01 [smoke harness](../scripts/smoke.py) uses a disposable Compose project and real browser probes. The worker experiments record synthetic Redis receipts, attempts, and interruption barriers. See [CP01 implementation evidence](checkpoints/CP01.md) for executed checks and their limits.
 
+CP02-D [workspace browser smoke](../apps/web/scripts/workspace-smoke.mjs) uses actual staff and intake routes. It delays an authorized Shop A response past navigation to Shop B, discards a committed intake response before replay, and checks a stale ticket update against a real 412. A separate [PostgreSQL probe](../scripts/workspace_verify.py) asserts the result of the browser actions independently of the UI. Screenshots and evidence stay in the ignored artifact directory. [CP02-D qualification](checkpoints/CP02-D.md)
+
 ## Tenant and authority negative tests
 
 Seed organizations A and B with the same order number and public case reference, a shared staff user with different grants, a staff user restricted to A, and distinct owner records. Use the actual runtime DB roles and a connection pool of size one for reuse tests.

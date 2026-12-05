@@ -52,6 +52,8 @@ jobs:
           uv sync --project apps/api --python 3.12.16 --managed-python --locked
       - name: OpenAPI contract regression tests
         run: .toolchain/pnpm --dir apps/web contract:test
+      - name: Support workspace formatting and request sizing
+        run: .toolchain/pnpm --dir apps/web support:test
       - name: Export current FastAPI schema and check OpenAPI drift
         run: uv run --project apps/api --no-sync python scripts/verify_contract.py
 
@@ -68,7 +70,7 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
           version: "0.13.7"
-      - name: Isolated Linux Compose, identity, support API and browser smoke
+      - name: Isolated Linux Compose, identity, support API and workspace browser smoke
         run: |
           bash scripts/install-pnpm-linux.sh
           .toolchain/pnpm --dir apps/web install --frozen-lockfile

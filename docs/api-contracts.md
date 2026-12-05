@@ -14,8 +14,8 @@ CP02-C public intake requires a canonical lowercase UUIDv4 `Idempotency-Key`. Re
 | --- | --- | --- |
 | Health | `GET /health/live`, `GET /health/ready` outside versioned prefix | CP01 liveness is process-only, readiness checks required dependencies. Minimal status, network-scoped details. |
 | Authentication | `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | CP02 login is rate-limited with login CSRF/origin protection. Logout and session inspection use staff session and CSRF on state changes. |
-| Organizations | `GET /organizations`, `GET /orgs/{org}` | CP02 identity bootstrap returns only active memberships. |
-| Memberships | `GET/POST /orgs/{org}/memberships`, `PATCH /orgs/{org}/memberships/{id}` | CP02 admin manages staff and capability grants. Preserve at least one active admin. |
+| Organizations | `GET /organizations`, `GET /orgs/{org}` | CP02 identity bootstrap returns only active memberships. The scoped workspace response includes current support capabilities. |
+| Memberships | `GET/POST /orgs/{org}/memberships`, `PATCH /orgs/{org}/memberships/{id}` | CP02 admin manages staff and capability grants. Preserve at least one active admin. The roster projects assignment eligibility when the caller can assign tickets. The dispatch check still resolves eligibility at write time. |
 | Intake | `POST /intake/{org}` | Submit-only with generic, synchronous acceptance. Customer verification and case reads remain conditional on a later identity gate. |
 | Tickets | `GET/POST /orgs/{org}/tickets`, `GET/PATCH /orgs/{org}/tickets/{id}`, `POST /orgs/{org}/tickets/{id}/assignments`, `GET /orgs/{org}/tickets/{id}/events` | CP02-C staff capabilities. Status, priority and assignment changes update the ticket and event timeline together. |
 | Messages | `GET/POST /orgs/{org}/tickets/{id}/messages`, `GET/POST /orgs/{org}/tickets/{id}/notes` | CP02 staff and local simulated channel. CP06 external sends require a trusted destination and explicit authority. Conditional customer case access exposes only customer-visible messages. |

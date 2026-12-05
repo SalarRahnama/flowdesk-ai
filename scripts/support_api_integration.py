@@ -757,6 +757,33 @@ class SupportAPI(unittest.TestCase):
                 id=fixture_id(301),
             )
 
+    def test_workspace_capabilities_and_assignment_eligibility(self):
+        admin = self.login("shared")
+        shop_a = self.expect(self.staff(admin, "GET", ""), 200)
+        shop_b = self.expect(self.staff(admin, "GET", "", org="shop-b"), 200)
+        self.assertIn("tickets:assign", shop_a["support_capabilities"])
+        self.assertNotIn("tickets:assign", shop_b["support_capabilities"])
+        self.assertIn("tickets:read", shop_b["support_capabilities"])
+        self.expect(self.staff(admin, "GET", "/memberships", org="shop-b"), 403)
+        members = self.expect(self.staff(admin, "GET", "/memberships"), 200)
+        eligible = {entry["id"]: entry["assignment_eligible"] for entry in members["items"]}
+        self.assertTrue(eligible[str(fixture_id(302))])
+        self.assertFalse(eligible[str(fixture_id(304))])
+        self.assertFalse(eligible[str(fixture_id(305))])
+        change = (
+            f"UPDATE {OWNER}.organization_memberships SET support_enabled=:enabled "
+            "WHERE org_id=:org AND id=:id"
+        )
+        self.sql(change, enabled=False, org=A, id=fixture_id(303))
+        try:
+            limited = self.expect(self.staff(admin, "GET", ""), 200)
+            self.assertEqual(limited["support_capabilities"], [])
+            self.assertIn("members:read", limited["capabilities"])
+            roster = self.expect(self.staff(admin, "GET", "/memberships"), 200)
+            self.assertTrue(all(item["assignment_eligible"] is None for item in roster["items"]))
+        finally:
+            self.sql(change, enabled=True, org=A, id=fixture_id(303))
+
     def test_verified_synthetic_support_journey(self):
         key = uuid4()
         self.expect(self.public(key), 200)

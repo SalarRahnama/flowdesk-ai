@@ -58,6 +58,17 @@ async def bind_org(conn: AsyncConnection, org_id: UUID):
     await conn.execute("SELECT pg_catalog.set_config('flowdesk.org_id', %s, true)", (str(org_id),))
 
 
+async def has_support_access(conn: AsyncConnection, org_id: UUID, member_id: UUID) -> bool:
+    record = await (
+        await conn.execute(
+            """SELECT support_enabled FROM flowdesk_identity_data.organization_memberships
+               WHERE org_id = %s AND id = %s AND status = 'active'""",
+            (org_id, member_id),
+        )
+    ).fetchone()
+    return record is not None and record["support_enabled"]
+
+
 @asynccontextmanager
 async def tenant_transaction(pool: AsyncConnectionPool, digest: bytes | None, slug: str):
     async with transaction(pool) as conn:

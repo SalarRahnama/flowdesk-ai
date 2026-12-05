@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
+from .staff_db import has_support_access as member_support_access
 from .staff_db import tenant_transaction
 
 TicketStatus = Literal["open", "pending", "closed"]
@@ -237,14 +238,7 @@ class AssignmentChange(BaseModel):
 
 
 async def has_support_access(scope: SupportScope) -> bool:
-    record = await (
-        await scope.conn.execute(
-            """SELECT support_enabled FROM flowdesk_identity_data.organization_memberships
-               WHERE org_id = %s AND id = %s AND status = 'active'""",
-            (scope.org_id, scope.member_id),
-        )
-    ).fetchone()
-    return record is not None and record["support_enabled"]
+    return await member_support_access(scope.conn, scope.org_id, scope.member_id)
 
 
 async def fence_support_authority(scope: SupportScope) -> None:

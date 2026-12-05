@@ -1,201 +1,236 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import type { components } from "../../lib/api.generated";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { RequestError, errorText, orgPath, record, request, sessionResponse, workspaceResponse,
+  type Schema, type Workspace } from "../../lib/support-client";
+import { Brand, Empty, Icon, Loading, Notice, ReadProblem, Scope, useAction, useRead } from "./support-ui";
+import { Inbox } from "./support-inbox";
+import { Directory } from "./support-directory";
 
-type Session = components["schemas"]["StaffSession"];
-type Org = components["schemas"]["Organization"];
-type OrgList = components["schemas"]["Organizations"];
-type Csrf = components["schemas"]["Csrf"];
+type Identity = { session: Schema<"StaffSession">; items: Schema<"Organization">[] };
+const sections = ["inbox", "customers", "orders", "team"] as const;
+const titles = { inbox: "Inbox", customers: "Customers", orders: "Orders", team: "Team" };
+const orgSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const inbox = (slug: string) => `/staff/${encodeURIComponent(slug)}/inbox`;
 
-class ApiError extends Error {
-  constructor(public status: number) {
-    super("Staff API request failed");
+async function memberships(session: Identity["session"], signal?: AbortSignal): Promise<Identity> {
+  const { data } = await request<Schema<"Organizations">>("/organizations", { signal,
+    validate: v => record(v) && Array.isArray(v.items) && v.items.every(item => record(item) &&
+      typeof item.slug === "string" && orgSlug.test(item.slug) && typeof item.name === "string") });
+  return { session, items: data.items };
+}
+
+function AuthSurface({ children }: { children: React.ReactNode }) {
+  return <main className="fd-entry" id="staff-content">
+    <aside className="fd-entry-aside"><Brand /><div className="fd-entry-motif" aria-hidden="true"><i /><i /><i /></div>
+      <div className="fd-entry-copy"><h2>Support operations</h2><p>Customer conversations, orders, and fulfillment in one staff workspace.</p></div>
+      <Link href="/system/status"><Icon name="status" /> System status</Link>
+    </aside>
+    <section className="fd-entry-main"><div className="fd-entry-body"><div className="fd-entry-mobile-brand"><Brand /></div>{children}</div></section>
+  </main>;
+}
+
+function Login({ signedIn, message }: { signedIn: (identity: Identity) => void; message: string }) {
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState("");
+  const [retryAt, setRetryAt] = useState(0);
+  const [cooldown, setCooldown] = useState(false);
+  const action = useAction();
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = setTimeout(() => setCooldown(false), Math.max(0, retryAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const body: Schema<"Login"> = { email: String(fields.get("email")).trim(), password: String(fields.get("password")) };
+    void action.run(async current => {
+      setError("");
+      try {
+        const proof = await request<Schema<"Csrf">>("/auth/csrf", {
+          validate: v => record(v) && typeof v.csrf_token === "string",
+        });
+        const { data } = await request<Identity["session"]>("/auth/login", {
+          method: "POST", csrf: proof.data.csrf_token, body, validate: sessionResponse,
+        });
+        const loaded = await memberships(data);
+        if (current()) signedIn(loaded);
+      } catch (reason) {
+        if (!current()) return;
+        if (reason instanceof RequestError && reason.status === 401) {
+          setError("Unable to sign in. Check your credentials and try again.");
+        } else {
+          setError(errorText(reason, "Unable to sign in. Try again shortly."));
+          if (reason instanceof RequestError && reason.retryAt) {
+            setRetryAt(reason.retryAt);
+            setCooldown(true);
+          }
+        }
+      } finally {
+        const password = form.elements.namedItem("password");
+        if (password instanceof HTMLInputElement) password.value = "";
+      }
+    });
   }
-}
-
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch("/api/v1" + path, { ...options, cache: "no-store" });
-  if (!response.ok) throw new ApiError(response.status);
-  return response.status === 204 ? undefined as T : response.json();
-}
-
-function selectedFromUrl() {
-  return new URLSearchParams(window.location.search).get("org") ?? "";
+  return <AuthSurface><h1>Staff sign-in</h1><p className="fd-muted">Sign in to your FlowDesk workspace.</p>
+    {(error || message) && <Notice>{error || message}</Notice>}
+    <form className="fd-form" onSubmit={submit} aria-busy={action.busy}>
+      <label htmlFor="email">Email address</label>
+      <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
+      <label htmlFor="password">Password</label>
+      <div className="fd-password">
+        <input id="password" name="password" type={visible ? "text" : "password"} autoComplete="current-password" required maxLength={128} />
+        <button type="button" className="fd-quiet" aria-controls="password" onClick={() => setVisible(value => !value)}>{visible ? "Hide" : "Show"}<span className="fd-sr"> password</span></button>
+      </div>
+      <button type="submit" className="fd-primary" disabled={action.busy || cooldown}>{action.busy ? "Signing in…" : "Sign in"}</button>
+    </form>
+  </AuthSurface>;
 }
 
 export function StaffWorkspace() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [orgs, setOrgs] = useState<Org[]>([]);
-  const [selected, setSelected] = useState("");
-  const [current, setCurrent] = useState<Org | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const path = usePathname();
+  const search = useSearchParams();
+  const [, , routeOrg, routeSection, routeId, ...rest] = path.split("/");
+  const slug = routeOrg || search.get("org") || "";
+  const section = sections.find(item => item === (routeSection || "inbox"));
+  const valid = (!slug || (slug.length <= 63 && orgSlug.test(slug))) && !!section && !rest.length &&
+    (!routeId || (uuid.test(routeId) && section !== "team"));
+  const [identity, setIdentity] = useState<Identity | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [problem, setProblem] = useState<unknown>(null);
   const [message, setMessage] = useState("");
-  const [scopeError, setScopeError] = useState<{ slug: string; text: string } | null>(null);
-  const userId = session?.user_id;
-  const csrf = session?.csrf_token;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const readSelection = () => setSelected(selectedFromUrl());
-    const refresh = async () => {
-      try {
-        const options = { signal: controller.signal };
-        const actor = await api<Session>("/auth/session", options);
-        const memberships = await api<OrgList>("/organizations", options);
-        if (!controller.signal.aborted) {
-          setSession(actor);
-          setOrgs(memberships.items);
-        }
-      } catch (reason) {
-        if (controller.signal.aborted) return;
-        setSession(null);
-        setOrgs([]);
-        setCurrent(null);
-        if (!(reason instanceof ApiError && reason.status === 401)) {
-          setMessage("Sign-in is temporarily unavailable.");
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-    readSelection();
-    void refresh();
-    window.addEventListener("popstate", readSelection);
-    return () => {
-      window.removeEventListener("popstate", readSelection);
-      controller.abort();
-    };
+  const [departing, setDeparting] = useState<string | null>(null);
+  const [locking, setLocking] = useState(false);
+  const signOutAction = useAction();
+  const scopeEpoch = useRef(0);
+  if (departing && departing !== slug) setDeparting(null);
+  const expire = useCallback(() => {
+    scopeEpoch.current++;
+    setIdentity(null);
+    setMessage("Your session expired. Sign in again.");
   }, []);
-
   useEffect(() => {
-    if (!userId || !selected || !csrf) return;
     const controller = new AbortController();
-    void api<void>("/auth/activity", {
-      method: "POST",
-      headers: { "X-CSRF-Token": csrf },
-      signal: controller.signal,
-    })
-      .then(() => api<Org>("/orgs/" + encodeURIComponent(selected), { signal: controller.signal }))
-      .then((org) => {
-        if (!controller.signal.aborted) {
-          setScopeError(null);
-          setCurrent(org);
-        }
-      })
-      .catch((reason) => {
-        if (controller.signal.aborted) return;
-        if (reason instanceof ApiError && reason.status === 401) {
-          setSession(null);
-          setOrgs([]);
-          setCurrent(null);
-          setMessage("Your session expired. Sign in again.");
-        } else {
-          setCurrent(null);
-          setScopeError({
-            slug: selected,
-            text: reason instanceof ApiError && reason.status === 404
-              ? "Organization unavailable."
-              : "Could not load the workspace.",
-          });
-        }
-      });
+    const epoch = scopeEpoch.current;
+    const active = () => !controller.signal.aborted && epoch === scopeEpoch.current;
+    request<Identity["session"]>("/auth/session", { signal: controller.signal, validate: sessionResponse })
+      .then(({ data }) => memberships(data, controller.signal))
+      .then(data => { if (active()) setIdentity(data); }, error => {
+        if (active() && !(error instanceof RequestError && error.status === 401)) setProblem(error);
+      }).finally(() => { if (active()) setChecking(false); });
     return () => controller.abort();
-  }, [csrf, selected, userId]);
+  }, [attempt]);
 
-  function select(slug: string) {
-    setCurrent(null);
-    setScopeError(null);
-    setSelected(slug);
-    window.history.pushState(null, "", slug ? "/staff?org=" + encodeURIComponent(slug) : "/staff");
+  function select(next: string) {
+    setMessage("");
+    if (slug && next !== slug) setDeparting(slug);
+    else setDeparting(null);
+    router.push(next ? inbox(next) : "/staff");
   }
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const details = new FormData(form);
-    setBusy(true);
-    setMessage("");
-    try {
-      const proof = await api<Csrf>("/auth/csrf");
-      const actor = await api<Session>("/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": proof.csrf_token },
-        body: JSON.stringify({ email: details.get("email"), password: details.get("password") }),
-      });
-      const memberships = await api<OrgList>("/organizations");
-      setOrgs(memberships.items);
-      setSession(actor);
-    } catch (reason) {
-      setMessage(reason instanceof ApiError && reason.status === 429
-        ? "Too many sign-in attempts. Try again later."
-        : "Unable to sign in. Check your credentials and try again.");
-    } finally {
-      const password = form.elements.namedItem("password");
-      if (password instanceof HTMLInputElement) password.value = "";
-      setBusy(false);
-    }
-  }
-
-  async function signOut() {
-    if (!session) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      await api<void>("/auth/logout", { method: "POST", headers: { "X-CSRF-Token": session.csrf_token } });
-    } catch (reason) {
-      if (!(reason instanceof ApiError && reason.status === 401)) {
-        setMessage("Sign-out failed. Try again.");
-        setBusy(false);
-        return;
+  function signOut() {
+    if (!identity) return;
+    void signOutAction.run(async current => {
+      scopeEpoch.current++;
+      setLocking(true);
+      setMessage("");
+      try {
+        await request<void>("/auth/logout", { method: "POST", csrf: identity.session.csrf_token });
+      } catch (reason) {
+        if (!(reason instanceof RequestError && reason.status === 401)) {
+          if (current()) setMessage("Sign-out could not be confirmed. Retry sign-out to clear the session.");
+          return;
+        }
       }
-    }
-    setSession(null);
-    setOrgs([]);
-    select("");
-    setBusy(false);
+      if (current()) {
+        setIdentity(null);
+        setLocking(false);
+        setDeparting(null);
+        router.replace("/staff");
+      }
+    });
   }
 
-  const visible = current?.slug === selected ? current : null;
-  return (
-    <section className="staff-card" aria-busy={loading || busy}>
-      <h1>{session ? "Staff workspace" : "Staff sign-in"}</h1>
-      {message && <p className="staff-error" role="alert">{message}</p>}
-      {loading ? <p role="status">Checking your session…</p> : session ? (
-        <>
-          <p>Signed in as <strong>{session.email}</strong></p>
-          <label htmlFor="organization">Organization</label>
-          <select id="organization" value={selected} onChange={(event) => select(event.target.value)}>
-            <option value="">Select an organization</option>
-            {selected && !orgs.some((org) => org.slug === selected) &&
-              <option value={selected}>Requested organization</option>}
-            {orgs.map((org) => <option key={org.org_id} value={org.slug}>{org.name}</option>)}
-          </select>
-          {visible ? (
-            <section aria-label="Active organization" className="staff-org">
-              <h2>{visible.name}</h2>
-              <p>{visible.role === "administrator" ? "Organization administrator" : "Support agent"}</p>
-              <p>{visible.timezone}</p>
-            </section>
-          ) : selected ? (
-            scopeError?.slug === selected
-              ? <p className="staff-error" role="alert">{scopeError.text}</p>
-              : <p role="status">Loading workspace…</p>
-          ) : (
-            <p>{orgs.length ? "Choose an organization to continue." : "No active organization memberships."}</p>
-          )}
-          <button type="button" onClick={signOut} disabled={busy}>Sign out</button>
-        </>
-      ) : (
-        <form onSubmit={signIn}>
-          <label htmlFor="email">Email address</label>
-          <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} />
-          <button type="submit" className="staff-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        </form>
-      )}
-    </section>
-  );
+  if (checking) return <AuthSurface><h1>Staff workspace</h1><Loading text="Checking your session…" /></AuthSurface>;
+  if (problem && !identity) return <AuthSurface><h1>Staff workspace</h1><ReadProblem error={problem} retry={() => {
+    setChecking(true); setProblem(null); setAttempt(value => value + 1);
+  }} /></AuthSurface>;
+  if (!identity) return <Login message={message} signedIn={data => {
+    scopeEpoch.current++;
+    setMessage("");
+    setIdentity(data);
+  }} />;
+  if (locking) return <AuthSurface><h1>Staff workspace</h1>{message ? <Notice>{message}</Notice> : <Loading text="Signing out…" />}
+    <button type="button" onClick={signOut} disabled={signOutAction.busy}>Sign out</button></AuthSurface>;
+
+  const picker = <select aria-label="Organization" value={slug} onChange={event => select(event.target.value)}>
+    <option value="">Select an organization</option>
+    {slug && !identity.items.some(org => org.slug === slug) && <option value={slug}>Requested organization</option>}
+    {identity.items.map(org => <option key={org.org_id} value={org.slug}>{org.name}</option>)}
+  </select>;
+  const logout = <button type="button" className="fd-quiet" onClick={signOut}>Sign out</button>;
+  if (!slug || !valid || !identity.items.some(org => org.slug === slug)) return <AuthSurface>
+    <h1>Choose a workspace</h1><p className="fd-muted">Signed in as <strong>{identity.session.email}</strong></p>
+    {slug && <Notice>Organization unavailable.</Notice>}
+    <div className="fd-form"><label>Organization{picker}</label>
+      {!identity.items.length && <p>No active organization memberships.</p>}{logout}</div>
+  </AuthSurface>;
+  if (departing === slug) return <AuthSurface><h1>Staff workspace</h1><Loading text="Switching organizations…" /></AuthSurface>;
+  const staff = identity.session;
+  return <Organization key={`${staff.user_id}:${slug}`} slug={slug} section={section} id={routeId}
+    csrf={staff.csrf_token} email={staff.email} expire={expire} picker={picker} logout={logout} />;
+}
+
+function Organization({ slug, section, id, csrf, email, expire, picker, logout }: {
+  slug: string; section: typeof sections[number]; id?: string; csrf: string; email: string;
+  expire: () => void; picker: React.ReactNode; logout: React.ReactNode;
+}) {
+  const info = useRead<Workspace>(orgPath(slug), workspaceResponse);
+  const org = info.data?.slug === slug ? info.data : undefined;
+  const { error } = info;
+  const available = !!org;
+  useEffect(() => {
+    if (error instanceof RequestError && error.status === 401) expire();
+  }, [error, expire]);
+  useEffect(() => {
+    if (!available) return;
+    const controller = new AbortController();
+    void request<void>("/auth/activity", { method: "POST", csrf, signal: controller.signal }).catch(reason => {
+      if (!controller.signal.aborted && reason instanceof RequestError && reason.status === 401) expire();
+    });
+    return () => controller.abort();
+  }, [available, csrf, expire]);
+  const nav = org ? sections.filter(item => item === "team" ? org.capabilities.includes("members:read") :
+    org.support_capabilities.includes(({ inbox: "tickets:read", customers: "customers:read", orders: "orders:read" } as const)[item])) : [];
+  return <div className="fd-workspace">
+    <a className="fd-skip" href="#staff-content">Skip to workspace</a>
+    <aside className="fd-sidebar"><Link href="/staff" aria-label="FlowDesk workspace selection"><Brand /></Link>
+      <nav aria-label="Workspace">{nav.map(item => <Link key={item} href={`/staff/${slug}/${item}`} aria-current={section === item ? "page" : undefined}>
+        <Icon name={item} />{titles[item]}</Link>)}</nav>
+      <Link className="fd-system" href="/system/status"><Icon name="status" /> System status</Link>
+    </aside>
+    <div className="fd-main-column">
+      <header className="fd-topbar"><div><span className="fd-top-label">Workspace</span>
+        {org && <h2>{org.name}</h2>}</div>
+        <div className="fd-account">{picker}<div className="fd-account-text"><strong>{email}</strong>
+          {org && <small>{org.role === "administrator" ? "Organization administrator" : "Support agent"}</small>}</div>{logout}</div>
+      </header>
+      <main className="fd-content" id="staff-content">
+        {info.pending && !org && <Loading text="Loading workspace…" />}
+        {info.error !== undefined && <ReadProblem error={info.error} retry={info.refresh} unavailable="Organization unavailable." />}
+        {info.data && !org && <Notice>The requested workspace could not be verified.</Notice>}
+        {org && <Scope.Provider value={{ org, csrf, expire, refreshScope: info.refresh }}>
+          {!nav.includes(section) ? <Empty title="Access unavailable">Your organization membership does not allow this view.</Empty> :
+            section === "inbox" ? <Inbox ticketId={id} /> : <Directory key={section} section={section} id={id} />}
+        </Scope.Provider>}
+      </main>
+    </div>
+  </div>;
 }

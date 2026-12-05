@@ -1,8 +1,21 @@
 # FlowDesk AI
 
-FlowDesk AI is a planned multi-tenant support operations platform for ecommerce teams. It is designed to help agents understand customer requests, find order and policy evidence, review proposed actions, and verify business outcomes.
+FlowDesk AI is a multi-tenant support operations workspace for ecommerce teams. Staff can triage tickets, record local replies and internal notes, and review customer, order, and fulfillment records.
 
-**CP02-C support API.** Staff can use the tenant-scoped ticket, conversation, note, customer and order APIs. Organizations can opt in to submit-only public intake, which stores unverified claims. The staff sign-in, CP01 status page and infrastructure worker remain available. The support inbox, external integrations and AI features belong to later checkpoints.
+**CP02-D staff workspace.** The inbox, customer directory, order details, read-only team roster, and public support form use real API operations and synthetic demo data. Public requests record unverified claims. Staff replies are recorded locally. [Workspace design and qualification](docs/checkpoints/CP02-D.md)
+
+## Try the isolated workspace
+
+On Windows with the Docker Linux engine available, start the dedicated synthetic demo. It prints the actual loopback URLs and preserves its own volumes across stops. Sign in as `shared@flowdesk.test` to compare Shop A’s administrator workspace with Shop B’s support workspace. `admin-a@flowdesk.test`, `agent-a@flowdesk.test`, `admin-b@flowdesk.test`, and `agent-b@flowdesk.test` are also available. Intake is enabled only for Shop A.
+
+```powershell
+pwsh -NoProfile -File scripts/demo.ps1
+pwsh -NoProfile -File scripts/demo.ps1 -Action ShowPassword
+pwsh -NoProfile -File scripts/demo.ps1 -Action Status
+pwsh -NoProfile -File scripts/demo.ps1 -Action Stop
+```
+
+`ShowPassword` prints the synthetic password in your local terminal. Keep it out of screenshots and reports. The demo credentials are encrypted to your Windows account and stored under the ignored `.artifacts` directory.
 
 ## Run locally
 
@@ -46,7 +59,7 @@ pwsh -NoProfile -File scripts/check.ps1 -Smoke
 
 Both commands run the OpenAPI regressions and compare a fresh FastAPI schema with the checked-in TypeScript contract. The verifier removes its temporary schema file. For manual checks and regeneration, pass an absolute path to a current UTF-8 schema file to `pnpm --dir apps/web contract:check "<schema.json>"` or `pnpm --dir apps/web contract:write "<schema.json>"` using the pinned pnpm executable.
 
-The second command additionally builds an isolated Compose project and checks migrations, staff authentication, tenant isolation, support constraints and ticket history, database and broker connectivity, worker recovery, dependency outages, and the browser UI. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
+The second command additionally builds an isolated Compose project and checks migrations, staff authentication, tenant isolation, support constraints and ticket history, database and broker connectivity, worker recovery, dependency outages, the browser workspace and its final PostgreSQL effects. Use local Chrome or Edge, or set `FLOWDESK_BROWSER_PATH` to its executable. Each smoke run records sanitized JSON Lines and browser screenshots under `.artifacts` and cleans up its own project. Redis smoke receipts demonstrate transport behavior. Durable business jobs and independently verified external effects come later.
 
 - [Documentation index](docs/index.md)
 - [Product requirements](docs/product-requirements.md) and [MVP scope](docs/mvp-scope.md)

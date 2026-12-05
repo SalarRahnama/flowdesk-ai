@@ -5,7 +5,6 @@ import hashlib
 import json
 import re
 from contextlib import asynccontextmanager
-from enum import StrEnum
 from uuid import uuid4
 
 from . import support_db as repo
@@ -13,24 +12,8 @@ from . import support_queries as queries
 from .staff_db import transaction
 from .staff_security import StaffError, forbidden, unauthorized
 from .support_models import OrderDetail
-
-
-class Capability(StrEnum):
-    TICKETS_READ = "tickets:read"
-    TICKETS_CREATE = "tickets:create"
-    TICKETS_UPDATE = "tickets:update"
-    TICKETS_ASSIGN = "tickets:assign"
-    MESSAGES_READ = "messages:read"
-    MESSAGES_WRITE = "messages:write"
-    NOTES_READ = "notes:read"
-    NOTES_WRITE = "notes:write"
-    EVENTS_READ = "events:read"
-    CUSTOMERS_READ = "customers:read"
-    ORDERS_READ = "orders:read"
-
-
-SUPPORT = frozenset(Capability) - {Capability.TICKETS_ASSIGN}
-ROLE_CAPABILITIES = {"support": SUPPORT, "administrator": frozenset(Capability)}
+from .support_policy import ROLE_CAPABILITIES
+from .support_policy import Capability as Capability
 
 INTAKE_LIMIT = """
 local function hit(key)

@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .staff_db import MEMBERS, actor_for, tenant_transaction, transaction
+from .staff_db import MEMBERS, actor_for, has_support_access, tenant_transaction, transaction
 from .staff_security import (
     PASSWORDS,
     StaffError,
@@ -29,6 +29,8 @@ from .staff_security import (
     unauthorized,
     verify_password,
 )
+from .support_policy import ROLE_CAPABILITIES
+from .support_policy import Capability as SupportCapability
 
 Role = Literal["administrator", "support"]
 Grant = Literal["members:read"]
@@ -75,6 +77,10 @@ class Organization(BaseModel):
     permission_revision: int
 
 
+class Workspace(Organization):
+    support_capabilities: list[SupportCapability]
+
+
 class Organizations(BaseModel):
     items: list[Organization]
 
@@ -88,8 +94,12 @@ class Membership(BaseModel):
     permission_revision: int
 
 
+class RosterMember(Membership):
+    assignment_eligible: bool | None
+
+
 class MembershipPage(BaseModel):
-    items: list[Membership]
+    items: list[RosterMember]
     next_cursor: UUID | None
 
 
@@ -366,9 +376,11 @@ Org = Annotated[str, Field(min_length=1, max_length=63, pattern=r"^[a-z0-9]+(-[a
 
 
 @router.get("/orgs/{org}", operation_id="authOrganization")
-async def workspace(org: Org, request: Request) -> Organization:
-    async with tenant(request, org) as (_, _, row):
-        return organization(row)
+async def workspace(org: Org, request: Request) -> Workspace:
+    async with tenant(request, org) as (conn, _, row):
+        active = await has_support_access(conn, row["org_id"], row["member_id"])
+        capabilities = sorted(ROLE_CAPABILITIES[row["role"]]) if active else []
+        return Workspace(**organization(row).model_dump(), support_capabilities=capabilities)
 
 
 @router.get("/orgs/{org}/memberships", operation_id="authMemberships")
@@ -381,14 +393,19 @@ async def memberships(
     async with tenant(request, org) as (conn, _, row):
         if "members:read" not in organization(row).capabilities:
             raise forbidden()
+        may_assign = SupportCapability.TICKETS_ASSIGN in ROLE_CAPABILITIES[row["role"]]
+        may_assign = may_assign and await has_support_access(conn, row["org_id"], row["member_id"])
         rows = await (
             await conn.execute(
-                MEMBERS + " AND (%s::uuid IS NULL OR id > %s) ORDER BY id LIMIT %s",
-                (row["org_id"], after, after, limit + 1),
+                "SELECT m.*, CASE WHEN %s THEN flowdesk_support.eligible_assignee(m.id) END "
+                "AS assignment_eligible FROM ("
+                + MEMBERS
+                + " AND (%s::uuid IS NULL OR id > %s) ORDER BY id LIMIT %s) AS m ORDER BY m.id",
+                (may_assign, row["org_id"], after, after, limit + 1),
             )
         ).fetchall()
     return MembershipPage(
-        items=[Membership(**item) for item in rows[:limit]],
+        items=[RosterMember(**item) for item in rows[:limit]],
         next_cursor=rows[limit - 1]["id"] if len(rows) > limit else None,
     )
 

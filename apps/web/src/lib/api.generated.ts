@@ -397,6 +397,11 @@ export interface components {
             /** Assignee Id */
             assignee_id: string | null;
         };
+        /**
+         * Capability
+         * @enum {string}
+         */
+        Capability: "tickets:read" | "tickets:create" | "tickets:update" | "tickets:assign" | "messages:read" | "messages:write" | "notes:read" | "notes:write" | "events:read" | "customers:read" | "orders:read";
         /** Csrf */
         Csrf: {
             /** Csrf Token */
@@ -600,7 +605,7 @@ export interface components {
         /** MembershipPage */
         MembershipPage: {
             /** Items */
-            items: components["schemas"]["Membership"][];
+            items: components["schemas"]["RosterMember"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -830,6 +835,35 @@ export interface components {
              */
             redis: "available" | "unavailable";
         };
+        /** RosterMember */
+        RosterMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "administrator" | "support";
+            /** Grants */
+            grants: "members:read"[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "revoked";
+            /** Permission Revision */
+            permission_revision: number;
+            /** Assignment Eligible */
+            assignment_eligible: boolean | null;
+        };
         /** StaffSession */
         StaffSession: {
             /** Csrf Token */
@@ -902,6 +936,36 @@ export interface components {
              * @enum {string}
              */
             identity_state: "unverified" | "staff_linked";
+        };
+        /** Workspace */
+        Workspace: {
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "administrator" | "support";
+            /** Capabilities */
+            capabilities: ("workspace:read" | "members:read" | "members:manage")[];
+            /** Permission Revision */
+            permission_revision: number;
+            /** Support Capabilities */
+            support_capabilities: components["schemas"]["Capability"][];
         };
     };
     responses: never;
@@ -1382,7 +1446,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Organization"];
+                    "application/json": components["schemas"]["Workspace"];
                 };
             };
             /** @description Unauthorized */

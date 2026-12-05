@@ -20,6 +20,8 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $pnpm --dir apps/web contract:test
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& $pnpm --dir apps/web support:test
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $python scripts/verify_contract.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 foreach ($step in 'lint','typecheck','build') {

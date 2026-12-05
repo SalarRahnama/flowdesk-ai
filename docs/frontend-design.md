@@ -1,5 +1,7 @@
 # Dashboard product design
 
+CP02-D implements Inbox, Customers, Orders, permission-gated Team, public intake and a live system-status link. The desktop inbox keeps the queue, conversation and context visible together. Tablet moves context below the conversation with a jump link. On mobile a selected ticket has a dedicated workspace and an explicit link back to the queue. The color system uses navy navigation, neutral surfaces, blue primary actions, and text-labeled status and priority chips. [Implemented CP02-D workspace](checkpoints/CP02-D.md)
+
 Staff navigation starts with Overview and Shared inbox, followed by Customers, Orders, Knowledge base, Approvals, AI activity, and Analytics. Integrations and Settings appear for authorized roles. Login and Public intake sit outside the staff shell. Use a discoverable organization switcher. Switching clears tenant-keyed client state and redirects from inaccessible detail routes. Deep links must independently authorize the resource.
 
 | Screen | Core interaction |

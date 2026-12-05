@@ -20,7 +20,7 @@ CP00 and [CP00-Q](checkpoints/CP00-Q.md) establish the architecture baseline. A 
 
 ## CP02 · Identity and support data
 
-The [CP02-A staff and tenant foundation](checkpoints/CP02-A.md) precedes the [CP02-B support and commerce data foundation](checkpoints/CP02-B.md) and [CP02-C intake and support services](checkpoints/CP02-C.md). Inbox UI belongs to CP02-D and end-to-end support qualification to CP02-E.
+The [CP02-A staff and tenant foundation](checkpoints/CP02-A.md) precedes the [CP02-B support and commerce data foundation](checkpoints/CP02-B.md), [CP02-C intake and support services](checkpoints/CP02-C.md), and [CP02-D staff workspace](checkpoints/CP02-D.md). Final checkpoint qualification belongs to CP02-E.
 
 - **Objective and dependencies** — Establish secure staff and intake flows on CP01 infrastructure.
 - **Scope and deliverables** — Staff sessions, memberships, grants, submit-only customer intake, minimal support and commerce schema, synthetic fixtures, inbox, assignment and notes.
