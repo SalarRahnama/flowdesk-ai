@@ -17,6 +17,8 @@ from .settings import Settings
 from .staff_api import install_staff
 from .staff_db import runtime_pool
 from .staff_security import PASSWORDS, StaffSettings
+from .support_api import public_router
+from .support_api import router as support_router
 
 logger = logging.getLogger("flowdesk")
 Dependency = Literal["available", "unavailable"]
@@ -137,6 +139,8 @@ def create_app(
 
     app = FastAPI(title="FlowDesk Infrastructure", version="0.1.0", lifespan=lifespan)
     install_staff(app)
+    app.include_router(public_router)
+    app.include_router(support_router)
 
     @app.get("/health/live", operation_id="healthLive")
     async def live(response: Response) -> LiveResponse:

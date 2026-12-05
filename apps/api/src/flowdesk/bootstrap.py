@@ -9,7 +9,7 @@ from psycopg import sql
 from .health import database_evidence
 from .settings import DB_BOOTSTRAP, DB_MIGRATOR, DB_NAME, DB_OWNER, DB_RUNTIME, Settings
 
-DEFINERS = ("flowdesk_identity", "flowdesk_membership_admin")
+DEFINERS = ("flowdesk_identity", "flowdesk_membership_admin", "flowdesk_intake")
 
 
 def provision(settings: Settings, bootstrap_password: str, migration_password: str) -> None:

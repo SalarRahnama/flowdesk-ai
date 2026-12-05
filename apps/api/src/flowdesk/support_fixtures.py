@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from . import support_schema as schema
 from .identity_schema import organizations
-from .migrate import REVISION, owner_engine
+from .migrate import REVISION, SUPPORT_REVISION, owner_engine
 from .settings import DB_MIGRATOR, DB_NAME, DB_OWNER, Settings
 from .staff_operator import fixture_id
 
@@ -216,7 +216,10 @@ def seed_business(conn):
         raise ValueError("unexpected fixture connection")
     conn.execute(text("SELECT pg_advisory_xact_lock(647492601)"))
     installed = conn.scalar(text("SELECT version_num FROM flowdesk_meta.alembic_version"))
-    if installed != REVISION:
+    permitted = {REVISION}
+    if os.environ.get("FLOWDESK_AUTH_MODE") == "test":
+        permitted.add(SUPPORT_REVISION)
+    if installed not in permitted:
         raise ValueError("upgrade to the support revision before seeding")
     inventory = {}
     for org_index, slug, label in ((101, "shop-a", "A"), (102, "shop-b", "B")):

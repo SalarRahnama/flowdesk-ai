@@ -103,9 +103,28 @@ def main():
     user.add_argument("email")
     fixture = sub.add_parser("seed")
     fixture.add_argument("--test-password-stdin", action="store_true")
+    intake = sub.add_parser("intake")
+    intake.add_argument("slug")
+    intake.add_argument("setting", choices=("enable", "disable"))
     args = parser.parse_args()
     try:
         mode = os.environ.get("FLOWDESK_AUTH_MODE")
+        if args.action == "intake":
+            if len(args.slug) > 63 or not SLUG.fullmatch(args.slug):
+                raise ValueError("invalid organization slug")
+            with owner_engine().begin() as conn:
+                conn.execute(text("SET LOCAL ROLE flowdesk_schema_owner"))
+                changed = conn.execute(
+                    text(
+                        "UPDATE flowdesk_identity_data.organizations SET intake_enabled=:enabled "
+                        "WHERE slug=:slug"
+                    ),
+                    {"enabled": args.setting == "enable", "slug": args.slug},
+                )
+                if changed.rowcount != 1:
+                    raise ValueError("unknown organization")
+            print(f"Public intake setting applied ({args.setting})")
+            return
         if args.action == "seed" and (
             mode not in {"development", "test"} or (args.test_password_stdin and mode != "test")
         ):

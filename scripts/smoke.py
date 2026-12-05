@@ -411,6 +411,20 @@ class Project:
         self.compose("start", "worker")
 
     def outage(self, service):
+        intake = (
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.staff_operator",
+            "intake",
+            "shop-a",
+        )
+        if service == "redis":
+            self.compose(*intake, "enable")
         before = self.check_ownership("api")["State"]["StartedAt"]
         worker_before = self.check_ownership("worker")["State"]["StartedAt"]
         self.observe(f"{service}_normal", ready=True)
@@ -444,6 +458,19 @@ class Project:
                     status = exc.code
             require(status == 503, "login was not fail-closed during the Redis outage")
             self.log(kind="login_limiter_outage", status=status)
+            request = Request(
+                self.base + "/api/v1/intake/shop-a",
+                data=b'{"email":"outage@flowdesk.test","subject":"Outage","message":"Probe"}',
+                headers={"Content-Type": "application/json", "Idempotency-Key": str(uuid4())},
+            )
+            try:
+                with urlopen(request, timeout=7) as response:
+                    status = response.status
+            except HTTPError as exc:
+                with exc:
+                    status = exc.code
+            require(status == 503, "intake was not fail-closed during the Redis outage")
+            self.log(kind="intake_limiter_outage", status=status)
         self.check_ownership(service)
         self.compose("start", service)
         self.observe(f"{service}_recovered", ready=True)
@@ -454,6 +481,7 @@ class Project:
         if service == "db":
             self.log(kind="database_recovered", **self.probe("database"))
         else:
+            self.compose(*intake, "disable")
             require(
                 self.check_ownership("worker")["State"]["StartedAt"] == worker_before,
                 "worker restarted during Redis outage",
@@ -612,7 +640,38 @@ class Project:
             "seed",
             allowed=(1,),
         )
+        migration = (*run, "python", "-m", "flowdesk.migrate")
+        snapshot = (
+            *run,
+            "python",
+            "-c",
+            (ROOT / "scripts/intake_upgrade.py").read_text(encoding="utf-8"),
+        )
+        self.compose(*migration, "downgrade-to-support-test")
         first = json.loads(self.compose(*run, "python", "-m", "flowdesk.support_fixtures", "seed"))
+        before = json.loads(self.compose(*snapshot, "before"))
+        self.compose(*migration, "upgrade")
+        self.compose(*migration, "upgrade")
+        require(
+            before == json.loads(self.compose(*snapshot, "after")), "CP02-B data changed on upgrade"
+        )
+        self.compose(*migration, "downgrade-to-support-test")
+        require(
+            before == json.loads(self.compose(*snapshot, "before")),
+            "CP02-B data changed on downgrade",
+        )
+        self.compose(*migration, "upgrade")
+        require(
+            before == json.loads(self.compose(*snapshot, "after")),
+            "CP02-B data changed on re-upgrade",
+        )
+        self.log(
+            kind="intake_migration",
+            populated_upgrade=True,
+            repeated=True,
+            downgrade_restored=True,
+            preserved_rows=before["counts"],
+        )
         repeated = json.loads(
             self.compose(*run, "python", "-m", "flowdesk.support_fixtures", "seed")
         )
@@ -631,6 +690,31 @@ class Project:
         # Feed test code through stdin to avoid platform-specific command-line length limits.
         result = self.compose(*run, "python", "-u", "-", timeout=160, input_text=source)
         self.log(kind="support_tests", output=result)
+
+    def business(self):
+        run = ("run", "--rm", "--no-deps", "-T", "migrate")
+        for org in ("shop-a", "shop-b"):
+            self.compose(*run, "python", "-m", "flowdesk.staff_operator", "intake", org, "enable")
+        source = (ROOT / "scripts/support_api_integration.py").read_text(encoding="utf-8")
+        result = self.compose(
+            *run,
+            "python",
+            "-u",
+            "-c",
+            "import sys; password = sys.stdin.readline().rstrip(); "
+            "exec(compile(sys.stdin.read(), 'support_api_integration.py', 'exec'), "
+            "{'__name__': '__main__', 'SMOKE_PASSWORD': password})",
+            self.base,
+            timeout=190,
+            input_text=self.fixture_password + "\n" + source,
+        )
+        self.log(kind="business_api_tests", output=result)
+        for org in ("shop-a", "shop-b"):
+            self.compose(*run, "python", "-m", "flowdesk.staff_operator", "intake", org, "disable")
+        self.compose(
+            *run, "python", "-m", "flowdesk.migrate", "downgrade-to-support-test", allowed=(1,)
+        )
+        self.log(kind="intake_populated_downgrade", rejected=True)
 
     def run(self, rebuild):
         self.verify_safe_project()
@@ -714,6 +798,7 @@ class Project:
         self.outage("redis")
         self.identity()
         self.support()
+        self.business()
 
 
 def main():

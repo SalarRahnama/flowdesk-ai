@@ -12,7 +12,8 @@ from sqlalchemy.pool import NullPool
 from .settings import DB_MIGRATOR, Settings
 
 IDENTITY_REVISION = "cp02a_001"
-REVISION = "cp02b_001"
+SUPPORT_REVISION = "cp02b_001"
+REVISION = "cp02c_001"
 
 
 def owner_engine():
@@ -48,6 +49,7 @@ def main():
             "upgrade-identity-test",
             "downgrade-empty",
             "downgrade-to-identity-empty",
+            "downgrade-to-support-test",
         ),
     )
     args = parser.parse_args()
@@ -67,11 +69,10 @@ def main():
                 if args.action == "upgrade-identity-test":
                     command.upgrade(config, IDENTITY_REVISION)
                 else:
-                    target = (
-                        IDENTITY_REVISION
-                        if args.action == "downgrade-to-identity-empty"
-                        else "base"
-                    )
+                    target = {
+                        "downgrade-to-identity-empty": IDENTITY_REVISION,
+                        "downgrade-to-support-test": SUPPORT_REVISION,
+                    }.get(args.action, "base")
                     command.downgrade(config, target)
         print(f"Database migration {args.action} complete")
     except Exception as exc:

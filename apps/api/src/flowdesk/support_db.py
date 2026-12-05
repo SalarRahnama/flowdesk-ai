@@ -32,6 +32,7 @@ class Ticket(BaseModel):
     status: TicketStatus
     priority: TicketPriority
     revision: int
+    created_at: datetime
     updated_at: datetime
 
 
@@ -96,6 +97,7 @@ class SupportScope:
     slug: str
     member_id: UUID
     permission_revision: int
+    role: str
 
 
 @asynccontextmanager
@@ -103,7 +105,13 @@ async def support_transaction(pool: AsyncConnectionPool, digest: bytes, slug: st
     """Acquire one tenant-bound connection. Discard the scope when this context exits."""
     async with tenant_transaction(pool, digest, slug) as (conn, _, org):
         yield SupportScope(
-            conn, digest, org["org_id"], slug, org["member_id"], org["permission_revision"]
+            conn,
+            digest,
+            org["org_id"],
+            slug,
+            org["member_id"],
+            org["permission_revision"],
+            org["role"],
         )
 
 
@@ -135,7 +143,7 @@ async def find_customers(
 
 
 TICKET_FIELDS = sql.SQL(
-    "id, customer_id, assignee_id, subject, status, priority, revision, updated_at"
+    "id, customer_id, assignee_id, subject, status, priority, revision, created_at, updated_at"
 )
 TICKET_BY_ID = sql.SQL(
     "SELECT {} FROM flowdesk_support.tickets WHERE org_id = %s AND id = %s"
@@ -228,13 +236,18 @@ class AssignmentChange(BaseModel):
     assignee_id: UUID | None
 
 
-async def transition_ticket(
-    scope: SupportScope,
-    ticket_id: UUID,
-    expected_revision: int,
-    change: StatusChange | PriorityChange | AssignmentChange,
-) -> Ticket | None:
-    """Commit one already-authorized staff transition with its event in the caller's transaction."""
+async def has_support_access(scope: SupportScope) -> bool:
+    record = await (
+        await scope.conn.execute(
+            """SELECT support_enabled FROM flowdesk_identity_data.organization_memberships
+               WHERE org_id = %s AND id = %s AND status = 'active'""",
+            (scope.org_id, scope.member_id),
+        )
+    ).fetchone()
+    return record is not None and record["support_enabled"]
+
+
+async def fence_support_authority(scope: SupportScope) -> None:
     authority = await (
         await scope.conn.execute(
             "SELECT * FROM flowdesk_support.lock_actor(%s, %s, %s)",
@@ -245,9 +258,20 @@ async def transition_ticket(
         authority is None
         or authority["member_id"] != scope.member_id
         or authority["permission_revision"] != scope.permission_revision
+        or authority["role"] != scope.role
+        or not await has_support_access(scope)
     ):
         raise AuthorityChanged("staff authority changed before ticket mutation")
 
+
+async def transition_ticket(
+    scope: SupportScope,
+    ticket_id: UUID,
+    expected_revision: int,
+    change: StatusChange | PriorityChange | AssignmentChange,
+) -> Ticket | None:
+    """Commit one already-authorized staff transition with its event in the caller's transaction."""
+    await fence_support_authority(scope)
     row = await (
         await scope.conn.execute(TICKET_BY_ID + sql.SQL(" FOR UPDATE"), (scope.org_id, ticket_id))
     ).fetchone()
@@ -268,13 +292,12 @@ async def transition_ticket(
             if value is not None:
                 candidate = await (
                     await scope.conn.execute(
-                        """SELECT id FROM flowdesk_identity_data.organization_memberships
-                           WHERE org_id = %s AND id = %s AND status = 'active'""",
-                        (scope.org_id, value),
+                        "SELECT flowdesk_support.eligible_assignee(%s) AS eligible",
+                        (value,),
                     )
                 ).fetchone()
-                if candidate is None:
-                    raise ValueError("assignee must be an active organization member")
+                if not candidate["eligible"]:
+                    raise ValueError("assignee must be an active enabled organization member")
         case _:
             raise TypeError("expected one supported ticket transition")
 

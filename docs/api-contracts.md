@@ -1,22 +1,23 @@
-# HTTP API proposal
+# HTTP API contracts
 
 Use JSON over HTTPS and prefix business endpoints with `/api/v1`. The table shows paths relative to that prefix. An organization slug in the route is a selector. FastAPI verifies the staff session and an active membership before binding the authoritative org ID to the request and all queries. Public intake resolves an enabled organization configuration server-side. Reject client-supplied tenant, actor, role, approval state, or execution authority in write bodies. Authenticate at entry and authorize each operation and target. Use 404 for absent or inaccessible resources across organizations, and 403 for denied actions on an otherwise visible resource.
 
-The [CP02-A endpoint inventory](checkpoints/CP02-A.md#api-and-reproduction) describes the staff routes in the current generated contract. The remaining operations below are proposed.
+The generated OpenAPI contract covers the [CP02-A identity endpoints](checkpoints/CP02-A.md#api-and-reproduction) and [CP02-C intake and staff support endpoints](checkpoints/CP02-C.md#implemented-endpoints). Features assigned to CP03 and later are proposals. Organization settings use an operator command for intake eligibility during CP02-C.
 
-Use UUID strings, UTC timestamps, string monetary minor units with currency, and consistent snake_case field names. Lists have `items` and opaque `next_cursor`. Cursor binds organization, normalized filters and sort to a stable `(updated_at,id)` descending order by default. Allowlist operators and fields, cap `limit` at a proposed 100, and disclose that moving rows can change live page membership. Start a new traversal when filters change. Expose status, priority, assignee and time-range filters where relevant. Mutations with optimistic concurrency accept `If-Match` where a representation exposes an ETag. Return 412 on stale revision.
+Use UUID strings, UTC timestamps, decimal-string monetary minor units with currency and exponent, and snake_case field names. CP02-C lists return `items` and `next_cursor`. The signed cursor is scoped to the organization, resource, filters and sort. Ticket listing uses descending `(updated_at, id)` with `status`, `priority`, `assignee_id`, and `unassigned` filters. Page limits default to 30 and range from 1 to 100. Live updates can move rows between pages. Start a new traversal when the filters change. Ticket status, priority and assignment mutations require the ticket's strong `If-Match` validator. Missing, malformed and stale values return 428, 400 and 412 respectively.
 
-Use 200 with a representation, 201 with `Location`, 204 when no representation is needed, and 202 only after durable job acceptance with a status URL and operation reference. Return a stable error envelope with safe code, message, request ID, and optional field errors. Use 400 for malformed requests, 401 for invalid staff session, 409 for conflicting idempotency reuse or action state, 413 for size limits, 422 for semantic/schema failures, 429 with Retry-After for rate limits, and 503 for dependency unavailability. Generate or validate an ingress-provided correlation ID and echo it in `X-Request-ID`. Trace IDs and logs use the same validated correlation.
+Use 200 with a representation, 201 for creation with `Location` when a detail URL exists, 204 when no representation is needed, and 202 only after durable job acceptance with a status URL and operation reference. The current envelope contains a safe code, message and request ID. It uses 400 for invalid cursor or precondition syntax, 401 for invalid staff session, 409 for conflicting idempotency reuse, 413 for size limits, 422 for malformed JSON or schema and semantic failures, 429 with `Retry-After` for rate limits, and 503 for dependency unavailability. CP02-C creates its own correlation ID and echoes it in `X-Request-ID`.
 
-Require `Idempotency-Key` for retries of intake, external message send, workflow start, upload completion, approval writes, and action scheduling. Scope by org, actor or verified intake transport scope, and purpose. Check authorization before replay, and replay the recorded representation for the same canonical payload hash. A changed hash receives 409. CP02 intake may use a unique message ingest ID with request hash and stored response reference instead of introducing the general CP05 table. Business operation IDs outlive HTTP key expiry.
+CP02-C public intake requires a canonical lowercase UUIDv4 `Idempotency-Key`. Replay rechecks eligibility and returns the same generic 200 for matching canonical input. Conflicting reuse returns 409. The organization-scoped intake message stores the key and request hashes for the lifetime of that record. External message send, workflow start, upload completion, approval writes and action scheduling have their own proposed idempotency contracts.
 
 | Area | Representative endpoints | Access and checkpoint |
 | --- | --- | --- |
 | Health | `GET /health/live`, `GET /health/ready` outside versioned prefix | CP01 liveness is process-only, readiness checks required dependencies. Minimal status, network-scoped details. |
 | Authentication | `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | CP02 login is rate-limited with login CSRF/origin protection. Logout and session inspection use staff session and CSRF on state changes. |
-| Organizations | `GET /organizations`, `GET/PATCH /orgs/{org}` | CP02 identity bootstrap returns only active memberships. Admin manages settings. |
+| Organizations | `GET /organizations`, `GET /orgs/{org}` | CP02 identity bootstrap returns only active memberships. |
 | Memberships | `GET/POST /orgs/{org}/memberships`, `PATCH /orgs/{org}/memberships/{id}` | CP02 admin manages staff and capability grants. Preserve at least one active admin. |
-| Tickets | `GET/POST /orgs/{org}/tickets`, `GET/PATCH /orgs/{org}/tickets/{id}`, `POST /orgs/{org}/tickets/{id}/assignments` | CP02 staff with case capabilities. Assignment updates the ticket and event timeline. Public `POST /intake/{org}` is submit-only with a generic result. Verification and scoped case reads are conditional CP06-or-later endpoints after the identity gate. |
+| Intake | `POST /intake/{org}` | Submit-only with generic, synchronous acceptance. Customer verification and case reads remain conditional on a later identity gate. |
+| Tickets | `GET/POST /orgs/{org}/tickets`, `GET/PATCH /orgs/{org}/tickets/{id}`, `POST /orgs/{org}/tickets/{id}/assignments`, `GET /orgs/{org}/tickets/{id}/events` | CP02-C staff capabilities. Status, priority and assignment changes update the ticket and event timeline together. |
 | Messages | `GET/POST /orgs/{org}/tickets/{id}/messages`, `GET/POST /orgs/{org}/tickets/{id}/notes` | CP02 staff and local simulated channel. CP06 external sends require a trusted destination and explicit authority. Conditional customer case access exposes only customer-visible messages. |
 | Customers | `GET /orgs/{org}/customers`, `GET /orgs/{org}/customers/{id}` | CP02 scoped staff lookup with minimized fields. |
 | Orders | `GET /orgs/{org}/orders`, `GET /orgs/{org}/orders/{id}` | CP02 scope order and fulfillment reads. Verify case identity before disclosure. |
@@ -33,7 +34,7 @@ Require `Idempotency-Key` for retries of intake, external message send, workflow
 
 ## Representative exchanges
 
-Example IDs are shortened placeholders for UUIDs. Staff writes use a session cookie and a server-verified CSRF header.
+Example IDs are placeholders for UUIDs. Staff writes require the expected Origin, staff session cookie and a server-verified CSRF header. The workflow and approval exchanges below are future designs.
 
 ```http
 POST /api/v1/orgs/demo-shop/tickets/<ticket-id>/workflows
@@ -54,7 +55,7 @@ GET /api/v1/orgs/demo-shop/tickets?status=open&limit=2
 
 HTTP/1.1 200 OK
 
-{"items":[{"id":"<ticket-id>","subject":"Delayed package","status":"open","priority":"normal","updated_at":"2026-12-04T10:00:00Z"}],"next_cursor":null}
+{"items":[{"id":"<ticket-id>","customer_id":null,"assignee_id":null,"subject":"Delayed package","status":"open","priority":"normal","revision":1,"created_at":"2026-12-04T10:00:00Z","updated_at":"2026-12-04T10:00:00Z","identity_state":"unverified"}],"next_cursor":null}
 ```
 
 Approval requires a version and digest previously fetched from the server. The server recomputes the digest, independently authenticates the human, and persists the immutable decision and execution intent in one transaction. Rejection returns an immutable decision with 201 and creates no execution.
@@ -76,4 +77,4 @@ Location: /api/v1/orgs/demo-shop/executions/<execution-id>
 {"error":{"code":"PROPOSAL_STALE","message":"Review the current proposal before deciding.","request_id":"<request-id>"}}
 ```
 
-The OpenAPI schema and stable operation IDs will be generated from application routes. Use schema snapshots and contract tests at CP01 onward. See [technology choices](technology-stack.md) and [approval semantics](reliability.md).
+The OpenAPI schema is exported from live application routes. The contract check generates TypeScript from that export and compares it with the tracked contract. See [technology choices](technology-stack.md) and [approval semantics](reliability.md).

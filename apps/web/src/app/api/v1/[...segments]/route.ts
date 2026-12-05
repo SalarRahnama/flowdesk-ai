@@ -3,29 +3,58 @@ const maxBody = 4096;
 const slug = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const orgRoute = new RegExp("^orgs/" + slug + "(/memberships(/" + uuid + ")?)?$");
+const intakeRoute = new RegExp("^intake/" + slug + "$");
+const business = [
+  { path: "tickets", methods: ["GET", "POST"], query: ["limit", "cursor", "status", "priority", "assignee_id", "unassigned"] },
+  { path: "tickets/" + uuid, methods: ["GET", "PATCH"], query: [] },
+  { path: "tickets/" + uuid + "/assignments", methods: ["POST"], query: [] },
+  { path: "tickets/" + uuid + "/(messages|notes)", methods: ["GET", "POST"], query: ["limit", "cursor"] },
+  { path: "tickets/" + uuid + "/events", methods: ["GET"], query: ["limit", "cursor"] },
+  { path: "customers", methods: ["GET"], query: ["limit", "cursor", "email"] },
+  { path: "orders", methods: ["GET"], query: ["limit", "cursor", "order_number", "customer_id"] },
+  { path: "(customers|orders)/" + uuid, methods: ["GET"], query: [] },
+].map(({ path, methods, query }) => ({
+  pattern: new RegExp("^orgs/" + slug + "/" + path + "$"), methods, query,
+}));
 
-function allows(method: string, route: string) {
+function routePolicy(method: string, route: string): string[] | null {
+  if (method === "POST" && intakeRoute.test(route) && route.split("/")[1].length <= 63) return [];
   if (method === "GET" && ["auth/csrf", "auth/session", "organizations"].includes(route)) {
-    return true;
+    return [];
   }
-  if (method === "POST" && ["auth/login", "auth/logout", "auth/activity"].includes(route)) return true;
-  if (!orgRoute.test(route) || route.split("/")[1].length > 63) return false;
+  if (method === "POST" && ["auth/login", "auth/logout", "auth/activity"].includes(route)) return [];
+  if (!route.startsWith("orgs/") || route.split("/")[1].length > 63) return null;
+  const support = business.find(rule => rule.pattern.test(route));
+  if (support) return support.methods.includes(method) ? (method === "GET" ? support.query : []) : null;
+  if (!orgRoute.test(route)) return null;
   const count = route.split("/").length;
-  return method === "GET" || (method === "POST" && count === 3) || (method === "PATCH" && count === 4);
+  if (method === "GET") return count === 3 ? ["after", "limit"] : [];
+  if ((method === "POST" && count === 3) || (method === "PATCH" && count === 4)) return [];
+  return null;
 }
 
 function error(code: string, status: number) {
-  return Response.json({ error: { code } }, { status, headers: { "Cache-Control": "no-store" } });
+  const requestId = crypto.randomUUID();
+  return Response.json({ error: { code, message: "Request could not be completed.", request_id: requestId } },
+    { status, headers: { "Cache-Control": "no-store", "X-Request-ID": requestId } });
 }
+
+class BodyTimeout extends Error {}
 
 async function bodyFor(request: Request) {
   if (!request.body) return null;
   const reader = request.body.getReader();
   const body = new Uint8Array(maxBody);
   let length = 0;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void reader.cancel().catch(() => undefined);
+  }, 4_000);
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      if (timedOut) throw new BodyTimeout();
       if (done) return body.slice(0, length);
       if (length + value.byteLength > maxBody) {
         void reader.cancel().catch(() => undefined);
@@ -35,6 +64,7 @@ async function bodyFor(request: Request) {
       length += value.byteLength;
     }
   } finally {
+    clearTimeout(timer);
     reader.releaseLock();
   }
 }
@@ -43,17 +73,13 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
   const { segments } = await context.params;
   const route = segments.join("/");
   const incoming = new URL(request.url);
-  if (!allows(request.method, route) || incoming.pathname !== prefix + route) {
+  const query = routePolicy(request.method, route);
+  if (query === null || incoming.pathname !== prefix + route) {
     return error("not_found", 404);
   }
 
   const search = incoming.searchParams;
-  if (
-    incoming.search &&
-    (request.method !== "GET" || !route.endsWith("/memberships") ||
-      [...search.keys()].some((key) => !["after", "limit"].includes(key) ||
-        search.getAll(key).length !== 1))
-  ) {
+  if ([...search.keys()].some(key => !query.includes(key) || search.getAll(key).length !== 1)) {
     return error("invalid_query", 400);
   }
   const base = process.env.FLOWDESK_API_INTERNAL_URL;
@@ -61,7 +87,10 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
 
   try {
     const headers = new Headers();
-    for (const name of ["content-type", "cookie", "origin", "x-csrf-token"]) {
+    const publicIntake = intakeRoute.test(route);
+    const forwarded = publicIntake ? ["content-type", "origin", "idempotency-key"] :
+      ["content-type", "cookie", "origin", "x-csrf-token", "if-match"];
+    for (const name of forwarded) {
       const value = request.headers.get(name);
       if (value !== null) headers.set(name, value);
     }
@@ -77,16 +106,19 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
       signal: AbortSignal.timeout(5_000),
     });
     const output = new Headers({ "Cache-Control": "no-store" });
-    for (const name of ["content-type", "retry-after", "x-request-id", "location"]) {
+    for (const name of ["content-type", "retry-after", "x-request-id", "location", "etag"]) {
       const value = response.headers.get(name);
       if (value !== null) output.set(name, value);
     }
-    for (const cookie of response.headers.getSetCookie()) output.append("Set-Cookie", cookie);
+    if (!publicIntake) {
+      for (const cookie of response.headers.getSetCookie()) output.append("Set-Cookie", cookie);
+    }
     return new Response(response.status === 204 ? null : await response.arrayBuffer(), {
       status: response.status,
       headers: output,
     });
   } catch (reason) {
+    if (reason instanceof BodyTimeout) return error("body_timeout", 408);
     return reason instanceof RangeError ? error("body_too_large", 413) : error("upstream_unavailable", 502);
   }
 }

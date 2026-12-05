@@ -40,7 +40,8 @@ with owner_engine().begin() as conn:
         rows = (
             conn.execute(
                 text(
-                    f"SELECT to_jsonb(t)::text FROM flowdesk_identity_data.{table} AS t ORDER BY 1"
+                    f"SELECT (to_jsonb(t) - 'intake_enabled' - 'support_enabled')::text "
+                    f"FROM flowdesk_identity_data.{table} AS t ORDER BY 1"
                 )
             )
             .scalars()

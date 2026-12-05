@@ -2,7 +2,7 @@
 
 FlowDesk AI is a planned multi-tenant support operations platform for ecommerce teams. It is designed to help agents understand customer requests, find order and policy evidence, review proposed actions, and verify business outcomes.
 
-**CP02-B data foundation.** Staff sign-in and organization selection are available. PostgreSQL now stores tenant-isolated support and commerce records and offers synthetic staff and business fixtures. The CP01 status page and infrastructure worker remain available. Business API routes, the support inbox, external integrations, and AI features belong to later checkpoints.
+**CP02-C support API.** Staff can use the tenant-scoped ticket, conversation, note, customer and order APIs. Organizations can opt in to submit-only public intake, which stores unverified claims. The staff sign-in, CP01 status page and infrastructure worker remain available. The support inbox, external integrations and AI features belong to later checkpoints.
 
 ## Run locally
 
@@ -26,6 +26,8 @@ Open [staff sign-in](http://127.0.0.1:3000/staff) or the [local status page](htt
 To seed synthetic identities, run `docker compose @flowdesk run --rm --no-deps migrate python -m flowdesk.staff_operator seed` and enter a development-only password at the protected prompt. Sign in with `shared@flowdesk.test` to see different roles in the two seeded organizations. [Identity setup and qualification](docs/checkpoints/CP02-A.md)
 
 After seeding identities, run `docker compose @flowdesk run --rm --no-deps migrate python -m flowdesk.support_fixtures seed` to add fictional support and commerce records. A repeated seed preserves existing data and reports conflicts on modified fixture records. [Data setup and qualification](docs/checkpoints/CP02-B.md)
+
+Public intake starts disabled for each organization. To enable it for the fictional Shop A, run `docker compose @flowdesk run --rm --no-deps migrate python -m flowdesk.staff_operator intake shop-a enable`. Use `disable` to close intake, including replays. [Support API contracts and qualification](docs/checkpoints/CP02-C.md)
 
 If port 3000 is occupied, set `FLOWDESK_WEB_HOST_PORT` in the ignored `.env` to an available loopback port and use it in the URLs. The Compose stack uses its own private PostgreSQL service, so an existing host listener on 5432 can stay in place. If Docker reports a missing Linux-engine pipe, wait for Docker Desktop to report ready and repeat `docker info`. If an existing development volume rejects its password, check the original local configuration and inspect the bootstrap logs before changing the volume.
 

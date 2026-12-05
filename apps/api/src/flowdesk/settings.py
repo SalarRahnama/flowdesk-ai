@@ -40,5 +40,5 @@ class Settings(BaseModel):
             "user": DB_RUNTIME,
             "password": self.db_password.get_secret_value(),
             "connect_timeout": 2,
-            "options": "-c statement_timeout=1100",
+            "options": "-c statement_timeout=1100 -c timezone=UTC",
         }
