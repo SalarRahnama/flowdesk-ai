@@ -1,6 +1,8 @@
-# Proposed database design
+# Database catalog and proposed extensions
 
 The [ERD](diagrams/database-erd.md) shows logical relationships. CP01 establishes connectivity and verifies the vector extension. CP02 implements only the staff, support, and commerce foundation below. Each subsequent checkpoint adds the tables it needs. Table names and retained fields are design choices for review.
+
+[CP02-A](checkpoints/CP02-A.md) implements organizations, users, memberships and sessions. [CP02-B](checkpoints/CP02-B.md) implements customers, tickets, messages, notes, events, orders, items and fulfillments. Together they implement the twelve entities in the CP02 table. The CP03–CP06 entries are proposed extensions.
 
 ## Keys, tenant isolation and lifecycle
 
@@ -28,12 +30,12 @@ Use `timestamptz` for instants, UTC RFC 3339 over HTTP, and `date` for calendar-
 | users · global staff identity, UUID PK | normalized email, password hash, status | U normalized email | Invite → active → disabled. Erase identity attributes when eligible. P/S |
 | organization_memberships · staff grants | global user FK, role, capability grants, status, permission revision | U org+user, I user+status for controlled bootstrap | Invited → active → revoked. Preserve pseudonymous attribution. P/B |
 | sessions · global staff login, UUID PK | user FK, token digest, issued/last-seen/expiry/revocation times | U digest, I user+expiry | Rotate and revoke. Purge expired records after incident window. S |
-| customers · organization-scoped contact | normalized verified contact if known, display name, status | I org+normalized contact (non-unique to support ambiguous identity) | Active → archived → erased. P |
+| customers · organization-scoped contact | optional normalized contact, separate verification status and date, display name, status | I org+normalized contact (non-unique to support ambiguous identity) | Active → archived. Erasure is planned. P |
 | tickets · work item | optional customer and current assignee membership FKs, subject, state, priority, optimistic revision, updated time | I org+status+updated time+id, org+customer, org+assignee+status | Open/pending/closed and reopen where allowed. Redact subject under case policy. P |
-| ticket_messages · conversation entries | ticket FK, optional member author FK, direction, body, source, source-scoped ingest key | U org+source+ingest key where present, I org+ticket+created time+id | Append/edit by explicit correction event. Redact body at case disposal. P |
+| ticket_messages · conversation entries | ticket FK, outbound staff author FK, direction, body, source, intake ingest key and request digest | U org+source+ingest key where present, I org+ticket+created time+id | Append-oriented. A local outbound row records no external delivery. Redaction is planned. P |
 | internal_notes · staff-only notes | ticket and member author FKs, content, created time | I org+ticket+created time+id | Append-only with privileged redaction. P |
 | ticket_events · status and assignment timeline | ticket FK, optional member FK, event type and revision, bounded assignment change metadata | U org+ticket+revision, I org+ticket+created time | Append assignment and status changes atomically with the ticket. Preserve pseudonymous attribution. B |
-| orders · order projection and local commerce state | customer FK, order number, currency, total minor, status | U org+order number, I org+customer+created time | Retain synthetic commerce history and redact associated contact data as applicable. B/P |
+| orders · order projection and local commerce state | customer FK, order number, currency and exponent, bigint total minor, status | U org+order number, I org+customer+created time | Order totals can include adjustments absent from item snapshots. B/P |
 | order_items · order line | order FK, line number, SKU, quantity, unit minor in order currency | U org+order+line number | Follows order lifecycle. B |
 | fulfillments · shipment or package | order FK, carrier, tracking ref, status, observed time | I org+order+observed time, org+carrier+tracking ref | Preserve dated evidence, remove tracking details on eligible purge. B/P |
 

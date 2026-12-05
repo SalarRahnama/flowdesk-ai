@@ -44,6 +44,7 @@ services:
     environment:
       <<: *runtime-settings
       FLOWDESK_BOOTSTRAP_PASSWORD: "${POSTGRES_PASSWORD:?set a bootstrap database password}"
+      FLOWDESK_MIGRATION_PASSWORD: "${FLOWDESK_MIGRATION_PASSWORD:?set a migration database password}"
     depends_on:
       db:
         condition: service_healthy
@@ -53,9 +54,14 @@ services:
     image: "${COMPOSE_PROJECT_NAME}-api:cp01"
     build: *api-build
     init: true
-    environment: *runtime-settings
+    environment:
+      <<: *runtime-settings
+      FLOWDESK_AUTH_MODE: "${FLOWDESK_AUTH_MODE:-development}"
+      FLOWDESK_PUBLIC_ORIGIN: "http://127.0.0.1:${FLOWDESK_WEB_HOST_PORT:-3000}"
+      FLOWDESK_CSRF_KEY: "${FLOWDESK_CSRF_KEY:?set a cryptographically random 32-byte hex key}"
+      FLOWDESK_LOGIN_WINDOW_SECONDS: "${FLOWDESK_LOGIN_WINDOW_SECONDS:-300}"
     depends_on:
-      bootstrap:
+      migrate:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -64,6 +70,19 @@ services:
       interval: 3s
       timeout: 4s
       retries: 20
+
+  migrate:
+    platform: linux/amd64
+    image: "${COMPOSE_PROJECT_NAME}-api:cp01"
+    pull_policy: never
+    command: ["python", "-m", "flowdesk.migrate", "upgrade"]
+    environment:
+      <<: *runtime-settings
+      FLOWDESK_MIGRATION_PASSWORD: "${FLOWDESK_MIGRATION_PASSWORD:?set a migration database password}"
+      FLOWDESK_AUTH_MODE: "${FLOWDESK_AUTH_MODE:-development}"
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
 
   worker:
     platform: linux/amd64

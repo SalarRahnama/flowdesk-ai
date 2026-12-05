@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./support.css";
 
 export const metadata: Metadata = {
-  title: "FlowDesk AI | Infrastructure status",
-  description: "Live infrastructure observations for the FlowDesk development environment.",
+  title: "FlowDesk AI",
+  description: "Customer support operations and workspace status for FlowDesk.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

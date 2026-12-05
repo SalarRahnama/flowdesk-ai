@@ -7,6 +7,7 @@ DB_NAME = "flowdesk"
 DB_RUNTIME = "flowdesk_runtime"
 DB_BOOTSTRAP = "flowdesk_bootstrap"
 DB_OWNER = "flowdesk_schema_owner"
+DB_MIGRATOR = "flowdesk_migrator"
 
 
 class Settings(BaseModel):
@@ -39,5 +40,5 @@ class Settings(BaseModel):
             "user": DB_RUNTIME,
             "password": self.db_password.get_secret_value(),
             "connect_timeout": 2,
-            "options": "-c statement_timeout=1100",
+            "options": "-c statement_timeout=1100 -c timezone=UTC",
         }

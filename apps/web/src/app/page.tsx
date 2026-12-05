@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ServiceStatus } from "./service-status";
 
 export default function Home() {
@@ -17,6 +18,7 @@ export default function Home() {
         <p>Live checks for the API, PostgreSQL, and Redis.</p>
       </section>
       <ServiceStatus />
+      <Link className="staff-status-link" href="/staff">Staff sign-in</Link>
     </main>
   );
 }

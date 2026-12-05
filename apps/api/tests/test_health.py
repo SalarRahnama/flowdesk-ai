@@ -28,6 +28,13 @@ async def slow() -> None:
     await asyncio.sleep(5)
 
 
+@pytest.fixture(autouse=True)
+def staff_config(monkeypatch):
+    monkeypatch.setenv("FLOWDESK_AUTH_MODE", "test")
+    monkeypatch.setenv("FLOWDESK_PUBLIC_ORIGIN", "http://127.0.0.1:3000")
+    monkeypatch.setenv("FLOWDESK_CSRF_KEY", "01" * 32)
+
+
 def test_settings_validates_required_and_bounded_values():
     assert Settings.from_env(ENV).db_port == 5432
     with pytest.raises(ValidationError):
