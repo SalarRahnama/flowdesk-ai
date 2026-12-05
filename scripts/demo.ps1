@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Start', 'Stop', 'Status', 'ShowPassword')]
+    [ValidateSet('Start', 'Upgrade', 'Stop', 'Status', 'ShowPassword')]
     [string]$Action = 'Start',
     [ValidateRange(1024, 65535)] [int]$Port = 3000
 )
@@ -68,9 +68,25 @@ function Invoke-Demo {
     if ($LASTEXITCODE) { throw "Docker Compose returned exit $LASTEXITCODE." }
 }
 
+if ($Action -in 'Start','Upgrade','Stop') {
+    $ids = @(& docker ps -aq --filter "label=com.docker.compose.project=$($state.project)")
+    if ($LASTEXITCODE) { throw 'Could not verify existing demonstration containers.' }
+    $expectedRoot = Split-Path -Parent $composePath
+    foreach ($id in $ids) {
+        $labels = & docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' $id
+        if ($LASTEXITCODE -or $labels -ne "$expectedRoot|$composePath") {
+            throw 'The demo project has containers from a different checkout or Compose file.'
+        }
+    }
+}
+
 if ($Action -eq 'Stop') {
     Invoke-Demo stop
     exit 0
+}
+if ($Action -eq 'Upgrade') {
+    if (-not $state.seeded) { throw 'Start the synthetic demonstration before upgrading it.' }
+    Invoke-Demo up --build --wait --wait-timeout 180
 }
 if ($Action -eq 'Start') {
     if ($state.seeded) { Invoke-Demo up --wait --wait-timeout 180 }

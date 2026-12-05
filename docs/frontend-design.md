@@ -2,6 +2,8 @@
 
 CP02-D implements Inbox, Customers, Orders, permission-gated Team, public intake and a live system-status link. The desktop inbox keeps the queue, conversation and context visible together. Tablet moves context below the conversation with a jump link. On mobile a selected ticket has a dedicated workspace and an explicit link back to the queue. The color system uses navy navigation, neutral surfaces, blue primary actions, and text-labeled status and priority chips. [Implemented CP02-D workspace](checkpoints/CP02-D.md)
 
+CP02-E conceals private content when staff leave the tab or the document is suspended. On return or a same-origin session change, the workspace rechecks the server session and mounts a fresh private view. Drafts are held only in the active workspace and may be cleared by revalidation. A failed refresh keeps a reply or note with an unknown outcome blocked until saved records are available for review.
+
 Staff navigation starts with Overview and Shared inbox, followed by Customers, Orders, Knowledge base, Approvals, AI activity, and Analytics. Integrations and Settings appear for authorized roles. Login and Public intake sit outside the staff shell. Use a discoverable organization switcher. Switching clears tenant-keyed client state and redirects from inaccessible detail routes. Deep links must independently authorize the resource.
 
 | Screen | Core interaction |

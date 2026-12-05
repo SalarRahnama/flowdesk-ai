@@ -77,4 +77,6 @@ jobs:
           uv python install 3.12.16 --no-bin
           export FLOWDESK_BROWSER_PATH="$(command -v google-chrome)"
           test -x "$FLOWDESK_BROWSER_PATH"
+          .toolchain/pnpm --dir apps/web exec playwright-core install --with-deps firefox webkit
+          export FLOWDESK_QUALIFICATION_BROWSERS=chromium,firefox,webkit
           uv run --no-project --python 3.12.16 python scripts/smoke.py

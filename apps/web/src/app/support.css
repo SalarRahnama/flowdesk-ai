@@ -12,6 +12,7 @@
 }
 
 :is(.fd-workspace, .fd-entry, .fd-public) { color: var(--fd-text); background: var(--fd-bg); font-size: .9rem; line-height: 1.48; }
+[data-flowdesk-session-hidden] .fd-private { visibility: hidden; }
 :is(.fd-workspace, .fd-entry, .fd-public) * { min-width: 0; }
 :is(.fd-workspace, .fd-entry, .fd-public) a { color: #1555c2; text-underline-offset: .2em; }
 :is(.fd-workspace, .fd-entry, .fd-public) :focus-visible { outline: 2px solid #185ecb; outline-offset: 3px; }
@@ -35,15 +36,15 @@
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) :is(button, .fd-button, input, select, textarea) { font: inherit; }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) :is(button, .fd-button) {
   display: inline-flex; justify-content: center; align-items: center; gap: .42rem; min-height: 2.55rem; padding: .52rem .8rem;
-  background: white; border: 1px solid #c8d3e2; color: #21354d; border-radius: .43rem; font-weight: 645; line-height: 1.2; text-decoration: none; cursor: pointer;
+  background: white; border: 1px solid #74859a; color: #21354d; border-radius: .43rem; font-weight: 645; line-height: 1.2; text-decoration: none; cursor: pointer;
 }
-:is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) :is(button, .fd-button):hover { background: #f1f6ff; border-color: #9eb4d3; }
+:is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) :is(button, .fd-button):hover { background: #f1f6ff; border-color: #64768e; }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) .fd-primary { color: #fff; background: var(--fd-deep); border-color: var(--fd-deep); }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) .fd-primary:hover { color: #fff; background: #154dbd; border-color: #154dbd; }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) button:disabled { opacity: .58; cursor: not-allowed; }
 :is(.fd-workspace, .fd-entry, .fd-public) .fd-quiet { background: transparent; border-color: transparent; color: #1654ba; }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) :is(input, select, textarea) {
-  width: 100%; min-height: 2.55rem; padding: .5rem .65rem; background: #fff; border: 1px solid #aebdd0; border-radius: .4rem; color: var(--fd-text);
+  width: 100%; min-height: 2.55rem; padding: .5rem .65rem; background: #fff; border: 1px solid #74859a; border-radius: .4rem; color: var(--fd-text);
 }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) textarea { resize: vertical; }
 :is(.fd-workspace, .fd-entry, .fd-public, .fd-dialog) label { display: block; font-size: .82rem; font-weight: 660; color: #263b51; }

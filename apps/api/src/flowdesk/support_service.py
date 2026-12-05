@@ -22,7 +22,7 @@ local function hit(key)
     return n
 end
 if hit(KEYS[1]) > 120 then return math.max(1, redis.call('TTL', KEYS[1])) end
-if hit(KEYS[2]) > 20 then return math.max(1, redis.call('TTL', KEYS[2])) end
+if #KEYS == 2 and hit(KEYS[2]) > 20 then return math.max(1, redis.call('TTL', KEYS[2])) end
 return 0
 """
 
@@ -76,7 +76,9 @@ async def staff_transition(scope, ticket_id, header, change):
     if ticket_etag(scope, queries.ticket_view(current)) != header:
         raise StaffError(412, "stale_ticket", "Ticket changed. Refresh its current state.")
     try:
-        result = await repo.transition_ticket(scope, ticket_id, current.revision, change)
+        result = await repo.transition_ticket(
+            scope, ticket_id, current.revision, change, expected_snapshot=current
+        )
     except repo.RevisionConflict:
         raise StaffError(
             412, "stale_ticket", "Ticket changed. Refresh its current state."
@@ -115,7 +117,6 @@ async def order_details(scope, order_id):
 async def submit_public(state, org: str, retry_key: str, data):
     # Scope hashes do not include contact data and are separate from staff login throttling.
     key = f"{state.namespace}:intake"
-    org_key = state.staff.signature("public-intake-rate", org)
     canonical = json.dumps(
         {"v": 1, **data.model_dump()}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
@@ -123,9 +124,22 @@ async def submit_public(state, org: str, retry_key: str, data):
     retry_digest = hashlib.sha256(retry_key.encode("ascii")).hexdigest()
     try:
         async with asyncio.timeout(4):
-            wait = await state.redis.eval(INTAKE_LIMIT, 2, f"{key}:all", f"{key}:{org_key}")
+            async with transaction(state.staff_pool) as conn:
+                eligibility = await (
+                    await conn.execute(
+                        "SELECT flowdesk_support.enabled_intake_org(%s) AS org_id", (org,)
+                    )
+                ).fetchone()
+            org_id = eligibility["org_id"]
+            keys = [f"{key}:unknown"]
+            if org_id is not None:
+                org_key = state.staff.signature("public-intake-rate", str(org_id))
+                keys = [f"{key}:all", f"{key}:{org_key}"]
+            wait = await state.redis.eval(INTAKE_LIMIT, len(keys), *keys)
             if wait:
                 raise StaffError(429, "rate_limited", "Too many submissions.", int(wait))
+            if org_id is None:
+                raise StaffError(404, "intake_unavailable", "This intake is unavailable.")
             async with transaction(state.staff_pool) as conn:
                 row = await (
                     await conn.execute(

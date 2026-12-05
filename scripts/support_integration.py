@@ -119,9 +119,87 @@ class SupportTests(unittest.TestCase):
             ).fetchall()
             self.assertEqual(set(catalog), {(table.name, True, True, DB_OWNER) for table in TABLES})
             identity = admin.execute(
-                "SELECT count(*) FROM pg_tables WHERE schemaname='flowdesk_identity_data'"
-            ).fetchone()
-            self.assertEqual(identity[0] + len(catalog), 12)
+                """SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity,
+                          pg_get_userbyid(c.relowner)
+                   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                   WHERE n.nspname='flowdesk_identity_data' AND c.relkind='r'"""
+            ).fetchall()
+            self.assertEqual(
+                set(identity),
+                {
+                    (
+                        name,
+                        name == "organization_memberships",
+                        name == "organization_memberships",
+                        DB_OWNER,
+                    )
+                    for name in ("users", "sessions", "organizations", "organization_memberships")
+                },
+            )
+            functions = admin.execute(
+                """SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef,p.proconfig,
+                          has_function_privilege('flowdesk_runtime',p.oid,'EXECUTE'),
+                          EXISTS (SELECT
+                                  FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                                  WHERE a.grantee=0)
+                   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                   WHERE n.nspname IN ('flowdesk_support','flowdesk_api') AND
+                     p.proname IN ('require_creation_event','enabled_intake_org',
+                       'manage_membership','manage_membership_locked','touch_session')"""
+            ).fetchall()
+            public_execution = admin.execute(
+                """SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                   CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                   WHERE n.nspname IN ('flowdesk_support','flowdesk_api') AND a.grantee=0"""
+            ).fetchall()
+            self.assertEqual(public_execution, [])
+            defaults = admin.execute(
+                """SELECT pg_get_userbyid(d.defaclrole)
+                   FROM pg_default_acl d
+                   WHERE d.defaclnamespace=0 AND d.defaclobjtype='f'
+                     AND NOT EXISTS (SELECT FROM aclexplode(d.defaclacl) a WHERE a.grantee=0)"""
+            ).fetchall()
+            self.assertTrue(
+                {
+                    (DB_OWNER,),
+                    ("flowdesk_identity",),
+                    ("flowdesk_intake",),
+                    ("flowdesk_membership_admin",),
+                }.issubset(defaults)
+            )
+            intake_escalation = admin.execute(
+                """SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                   WHERE n.nspname='flowdesk_api' AND p.prosecdef AND
+                         has_function_privilege('flowdesk_intake',p.oid,'EXECUTE')"""
+            ).fetchall()
+            self.assertEqual(intake_escalation, [])
+            self.assertEqual(
+                {
+                    (
+                        name,
+                        owner_,
+                        definer,
+                        path == ["search_path=pg_catalog, pg_temp"],
+                        runtime_,
+                        public,
+                    )
+                    for name, owner_, definer, path, runtime_, public in functions
+                },
+                {
+                    ("require_creation_event", DB_OWNER, True, True, False, False),
+                    ("enabled_intake_org", "flowdesk_intake", True, True, True, False),
+                    ("manage_membership", "flowdesk_membership_admin", True, True, True, False),
+                    (
+                        "manage_membership_locked",
+                        "flowdesk_membership_admin",
+                        False,
+                        True,
+                        False,
+                        False,
+                    ),
+                    ("touch_session", "flowdesk_identity", True, True, True, False),
+                },
+            )
             policies = admin.execute(
                 "SELECT tablename,qual,with_check FROM pg_policies "
                 "WHERE schemaname='flowdesk_support' AND policyname='runtime_tenant'"
@@ -152,15 +230,101 @@ class SupportTests(unittest.TestCase):
                 "SELECT request_digest FROM flowdesk_support.ticket_messages",
                 "ALTER TABLE flowdesk_support.tickets ADD COLUMN rejected text",
                 "ALTER TABLE flowdesk_support.orders DISABLE ROW LEVEL SECURITY",
+                "DROP POLICY runtime_tenant ON flowdesk_support.tickets",
+                "SELECT flowdesk_api.manage_membership_locked(NULL,NULL,NULL,NULL,NULL,NULL,NULL)",
                 "TRUNCATE flowdesk_support.customers",
                 "CREATE TABLE flowdesk_support.rejected(id int)",
             ):
                 with self.subTest(statement=statement):
                     self.assert_rejection(conn, statement, state="42501")
             print(
-                "CATALOG: 12 entities, 8 FORCE RLS tables, no PUBLIC table grants; "
+                "CATALOG: 12 owned entities, 9 FORCE RLS tables, no PUBLIC table grants; "
                 "runtime is restricted"
             )
+
+    def test_creation_history_guard_rejects_naked_runtime_insert_at_commit(self):
+        insert = "INSERT INTO flowdesk_support.tickets (org_id,id,subject) VALUES (%s,%s,%s)"
+        with runtime() as conn:
+            missing, valid = uuid4(), uuid4()
+            with self.assertRaises(psycopg.errors.CheckViolation) as failure, conn.transaction():
+                bind(conn, A)
+                conn.execute(insert, (A, missing, "Missing creation event"))
+            self.assertEqual(
+                failure.exception.diag.constraint_name, "ticket_creation_event_required"
+            )
+            with conn.transaction():
+                bind(conn, A)
+                conn.execute(insert, (A, valid, "Valid creation event"))
+                conn.execute(
+                    """INSERT INTO flowdesk_support.ticket_events
+                       (org_id,id,ticket_id,actor_id,event_type,ticket_revision,change)
+                       VALUES (%s,%s,%s,%s,'created',1,'{}')""",
+                    (A, uuid4(), valid, fixture_id(301)),
+                )
+        with owner() as admin:
+            self.assertEqual(
+                admin.execute(
+                    """SELECT t.id,t.revision,e.event_type,e.ticket_revision
+                       FROM flowdesk_support.tickets t JOIN flowdesk_support.ticket_events e
+                         ON (e.org_id,e.ticket_id)=(t.org_id,t.id)
+                       WHERE t.org_id=%s AND t.id=%s""",
+                    (A, valid),
+                ).fetchall(),
+                [(valid, 1, "created", 1)],
+            )
+            self.assertFalse(
+                admin.execute(
+                    "SELECT id FROM flowdesk_support.tickets WHERE id=%s", (missing,)
+                ).fetchall()
+            )
+
+    def test_activity_does_not_renew_a_session_expired_during_row_lock(self):
+        async def sample():
+            digest = mint_session()
+            async with runtime_pool(CORE, max_size=1) as pool, pool.connection() as conn:
+                pid = (await (await conn.execute("SELECT pg_backend_pid() AS pid")).fetchone())[
+                    "pid"
+                ]
+                select = """SELECT last_activity_at,idle_expires_at
+                            FROM flowdesk_identity_data.sessions WHERE token_digest=%s"""
+                with owner() as admin, runtime() as observer:
+                    admin.execute(
+                        """UPDATE flowdesk_identity_data.sessions
+                           SET last_activity_at=issued_at,
+                               idle_expires_at=clock_timestamp()+interval '500 ms'
+                           WHERE token_digest=%s""",
+                        (digest,),
+                    )
+                    with admin.transaction():
+                        before = admin.execute(select + " FOR UPDATE", (digest,)).fetchone()
+                        pending = asyncio.create_task(
+                            conn.execute("SELECT flowdesk_api.touch_session(%s,1)", (digest,))
+                        )
+                        try:
+                            async with asyncio.timeout(0.85):
+                                while observer.execute(
+                                    "SELECT wait_event_type FROM pg_stat_activity WHERE pid=%s",
+                                    (pid,),
+                                ).fetchone() != ("Lock",):
+                                    await asyncio.sleep(0.005)
+                                while not observer.execute(
+                                    "SELECT clock_timestamp() >= %s", (before[1],)
+                                ).fetchone()[0]:
+                                    await asyncio.sleep(0.005)
+                        except BaseException:
+                            pending.cancel()
+                            await asyncio.gather(pending, return_exceptions=True)
+                            raise
+                    await pending
+                    self.assertEqual(admin.execute(select, (digest,)).fetchone(), before)
+                    result = await (
+                        await conn.execute(
+                            "SELECT user_id FROM flowdesk_api.resolve_staff(%s)", (digest,)
+                        )
+                    ).fetchone()
+                    self.assertIsNone(result)
+
+        asyncio.run(sample())
 
     def test_visibility_each_table_and_tenant_fixture_counts(self):
         inventory = {}

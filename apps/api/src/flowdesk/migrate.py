@@ -13,7 +13,8 @@ from .settings import DB_MIGRATOR, Settings
 
 IDENTITY_REVISION = "cp02a_001"
 SUPPORT_REVISION = "cp02b_001"
-REVISION = "cp02c_001"
+INTAKE_REVISION = "cp02c_001"
+REVISION = "cp02e_001"
 
 
 def owner_engine():
@@ -50,6 +51,7 @@ def main():
             "downgrade-empty",
             "downgrade-to-identity-empty",
             "downgrade-to-support-test",
+            "downgrade-to-intake-test",
         ),
     )
     args = parser.parse_args()
@@ -72,6 +74,7 @@ def main():
                     target = {
                         "downgrade-to-identity-empty": IDENTITY_REVISION,
                         "downgrade-to-support-test": SUPPORT_REVISION,
+                        "downgrade-to-intake-test": INTAKE_REVISION,
                     }.get(args.action, "base")
                     command.downgrade(config, target)
         print(f"Database migration {args.action} complete")

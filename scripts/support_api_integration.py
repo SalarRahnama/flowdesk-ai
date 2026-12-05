@@ -22,7 +22,7 @@ from sqlalchemy import text
 from flowdesk.migrate import owner_engine
 from flowdesk.settings import Settings
 from flowdesk.staff_operator import fixture_id
-from flowdesk.staff_security import token_digest
+from flowdesk.staff_security import PASSWORDS, token_digest
 
 ORIGIN = sys.argv.pop()
 PASSWORD = globals().get("SMOKE_PASSWORD")
@@ -168,6 +168,19 @@ class SupportAPI(unittest.TestCase):
         with self.owner() as conn:
             result = conn.execute(text(query), params)
             return result.all() if result.returns_rows else None
+
+    def wait_for_lock(self, owner_pid, pending, locktype):
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end and not pending.done():
+            if self.sql(
+                """SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted
+                   AND locktype=:locktype AND :pid=ANY(pg_blocking_pids(pid)))""",
+                pid=owner_pid,
+                locktype=locktype,
+            )[0][0]:
+                return
+            time.sleep(0.01)
+        self.fail(f"Expected a blocked {locktype} lock at the effect boundary")
 
     def by_key(self, key):
         return self.sql(
@@ -368,7 +381,17 @@ class SupportAPI(unittest.TestCase):
             )
             self.assertEqual(response.fetchone(), ("accepted",))
             self.assertEqual(conn.execute("SELECT flowdesk_api.bound_org()").fetchone(), (A,))
+            failed = uuid4()
+            with self.assertRaises(psycopg.errors.NotNullViolation), conn.transaction():
+                conn.execute(
+                    f"""SELECT {SUPPORT}.submit_intake(
+                        'shop-b',%s,%s,%s,%s,%s,NULL,'Synthetic body',NULL,
+                        'probe@shop-b.example',NULL)""",
+                    (hashlib.sha256(failed.bytes).hexdigest(), bytes(32), failed, uuid4(), uuid4()),
+                )
+            self.assertEqual(conn.execute("SELECT flowdesk_api.bound_org()").fetchone(), (A,))
             conn.rollback()  # Verify the prior binding without retaining seed data.
+        self.assertEqual(self.sql(f"SELECT id FROM {SUPPORT}.tickets WHERE id=:id", id=failed), [])
 
     def test_public_limits_and_proxy_error_boundary(self):
         key = uuid4()
@@ -382,6 +405,13 @@ class SupportAPI(unittest.TestCase):
         self.clear_intake_limits()
         for index in range(120):
             self.expect(self.public(uuid4(), org=f"fake-{index}", direct=True), 404)
+        self.expect(self.public(uuid4(), org="fake-overflow", direct=True), 429)
+        self.assertEqual(
+            list(self.redis.scan_iter(f"{self.namespace}:intake:*")),
+            [f"{self.namespace}:intake:unknown".encode()],
+        )
+        self.expect(self.public(key), 200)
+        self.redis.set(f"{self.namespace}:intake:all", 120, ex=60)
         self.expect(self.public(uuid4()), 429)
         self.expect(HTTP().call("POST", "/auth/session", {}), 404)
         self.expect(
@@ -505,6 +535,99 @@ class SupportAPI(unittest.TestCase):
         reopened = self.staff(a, "PATCH", path, {"status": "open"}, match=current[2]["ETag"])
         self.expect(reopened, 200)
         self.assertEqual(self.counts(created["id"]), ("open", "high", None, 6, 0, 0, 6))
+
+    def test_ticket_etag_covers_owner_edit_at_same_revision_during_lock_wait(self):
+        actor = self.login()
+        created = self.expect(
+            self.staff(actor, "POST", "/tickets", {"subject": "Original snapshot"}), 201
+        )
+        path = f"/tickets/{created['id']}"
+        tag = self.staff(actor, "GET", path)[2]["ETag"]
+        with ThreadPoolExecutor(1) as pool:
+            with self.owner() as conn:
+                conn.execute(
+                    text(
+                        f"UPDATE {SUPPORT}.tickets SET subject='Owner changed snapshot' "
+                        "WHERE org_id=:org AND id=:id"
+                    ),
+                    {"org": A, "id": created["id"]},
+                )
+                pending = pool.submit(
+                    self.staff, actor, "PATCH", path, {"status": "pending"}, match=tag
+                )
+                self.wait_for_lock(
+                    conn.scalar(text("SELECT pg_backend_pid()")), pending, "transactionid"
+                )
+            self.expect(pending.result(timeout=7), 412)
+        self.assertEqual(self.counts(created["id"]), ("open", "normal", None, 1, 0, 0, 1))
+        current = self.staff(actor, "GET", path)
+        self.assertEqual(self.expect(current, 200)["subject"], "Owner changed snapshot")
+        self.assertNotEqual(current[2]["ETag"], tag)
+
+    def test_login_rechecks_password_and_account_status_after_real_row_lock_wait(self):
+        user = fixture_id(202)
+        (prior,) = self.sql(f"SELECT password_hash FROM {OWNER}.users WHERE id=:id", id=user)[0]
+        changed = PASSWORDS.hash(uuid4().hex)
+        count = f"SELECT count(*) FROM {OWNER}.sessions WHERE user_id=:id"
+        baseline = self.sql(count, id=user)
+        for field, value, restore in (
+            ("password_hash", changed, prior),
+            ("status", "disabled", "active"),
+        ):
+            with self.subTest(field=field):
+                guest = HTTP()
+                guest.csrf = self.expect(guest.call("GET", "/auth/csrf"), 200)["csrf_token"]
+                update = f"UPDATE {OWNER}.users SET {field}=:value WHERE id=:id"
+                try:
+                    with ThreadPoolExecutor(1) as pool:
+                        with self.owner() as conn:
+                            conn.execute(text(update), {"value": value, "id": user})
+                            pending = pool.submit(
+                                guest.call,
+                                "POST",
+                                "/auth/login",
+                                {
+                                    "email": "agent-a@flowdesk.test",
+                                    "password": PASSWORD,
+                                },
+                            )
+                            self.wait_for_lock(
+                                conn.scalar(text("SELECT pg_backend_pid()")),
+                                pending,
+                                "transactionid",
+                            )
+                        self.expect(pending.result(timeout=7), 401)
+                    self.assertNotIn("flowdesk_dev", guest.cookies)
+                    self.assertEqual(self.sql(count, id=user), baseline)
+                finally:
+                    self.sql(update, value=restore, id=user)
+
+    def test_membership_dispatch_waits_for_session_revocation(self):
+        admin = self.login()
+        path = f"/memberships/{fixture_id(302)}"
+        before = self.expect(self.staff(admin, "GET", path), 200)
+        digest = token_digest(admin.cookies["flowdesk_dev"])
+        change = {
+            "role": before["role"],
+            "grants": before["grants"],
+            "status": "revoked",
+            "permission_revision": before["permission_revision"],
+        }
+        with ThreadPoolExecutor(1) as pool:
+            with self.owner() as conn:
+                conn.execute(
+                    text(
+                        f"UPDATE {OWNER}.sessions SET revoked_at=clock_timestamp() "
+                        "WHERE token_digest=:digest"
+                    ),
+                    {"digest": digest},
+                )
+                pending = pool.submit(self.staff, admin, "PATCH", path, change)
+                self.wait_for_lock(
+                    conn.scalar(text("SELECT pg_backend_pid()")), pending, "transactionid"
+                )
+            self.expect(pending.result(timeout=7), 403)
+        self.assertEqual(self.expect(self.staff(self.login(), "GET", path), 200), before)
 
     def test_append_non_idempotent_and_private_notes(self):
         actor = self.login("agent-a")

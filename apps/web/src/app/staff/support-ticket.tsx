@@ -79,10 +79,10 @@ function OpenTicket({ path, detail, ticket, refreshList }: {
       </section>}
       {active === "events" && <History key={historyVersion} path={`${path}/events`} />}
       {capabilities.includes("messages:write") && <div hidden={active !== "messages"}>
-        <Composer kind="messages" path={path} refresh={messages.refresh} refreshing={messages.pending} />
+        <Composer kind="messages" path={path} records={messages} />
       </div>}
       {capabilities.includes("notes:write") && <div hidden={active !== "notes"}>
-        <Composer kind="notes" path={path} refresh={notes.refresh} refreshing={notes.pending} />
+        <Composer kind="notes" path={path} records={notes} />
       </div>}
     </section>
     <aside id="ticket-context" className="fd-panel fd-ticket-context" aria-label="Ticket details">
@@ -178,8 +178,9 @@ function TicketControls({ detail, ticket, path, changed }: {
   </div>;
 }
 
-function Composer({ kind, path, refresh, refreshing }: {
-  kind: "messages" | "notes"; path: string; refresh: () => void; refreshing: boolean;
+function Composer({ kind, path, records }: {
+  kind: "messages" | "notes"; path: string;
+  records: { refresh: () => void; data?: unknown; error?: unknown; pending: boolean };
 }) {
   const { csrf, expire, refreshScope } = useScope();
   const [draft, setDraft] = useState("");
@@ -202,7 +203,7 @@ function Composer({ kind, path, refresh, refreshing }: {
         if (!current()) return;
         setDraft("");
         setStatus({ tone: "success", text: note ? "Internal note saved." : "Local reply recorded." });
-        refresh();
+        records.refresh();
       } catch (reason) {
         if (!current()) return;
         if (reason instanceof RequestError && reason.status === 401) { expire(); return; }
@@ -219,9 +220,9 @@ function Composer({ kind, path, refresh, refreshing }: {
     <textarea id={`${kind}-draft`} aria-describedby={`${kind}-hint ${kind}-size`} required maxLength={limit} rows={4}
       value={draft} onChange={event => setDraft(event.target.value)} disabled={write.busy} />
     {status && <Notice tone={status.tone}>{status.text}</Notice>}
-    {unknown && !reviewing && <button type="button" onClick={() => { refresh(); setReviewing(true);
+    {unknown && (!reviewing || records.error !== undefined) && <button type="button" onClick={() => { records.refresh(); setReviewing(true);
       setStatus({ tone: "error", text: "Review the records before deciding whether to save this draft again." }); }}>Refresh saved records</button>}
-    {unknown && reviewing && <button type="button" disabled={refreshing} onClick={() => {
+    {unknown && reviewing && <button type="button" disabled={records.pending || !records.data || records.error !== undefined} onClick={() => {
       setUnknown(false); setReviewing(false);
     }}>I reviewed the saved records</button>}
     <div className="fd-form-actions"><small id={`${kind}-size`}>{size > 4096 ? "Request exceeds 4 KiB" : `${draft.length} / ${limit}`}</small>

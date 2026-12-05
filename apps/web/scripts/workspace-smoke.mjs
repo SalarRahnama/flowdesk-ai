@@ -255,8 +255,15 @@ try {
     await action(staff, "Record reply").click();
     await staff.getByRole("alert").filter({ hasText: "The result is unknown" }).waitFor();
     assert.equal(await action(staff, "Record reply").isDisabled(), true);
+    await staff.route(`${replyUrl}?limit=20`, route => route.fulfill({ status: 503,
+      json: { error: { code: "dependency_unavailable" } } }), { times: 1 });
+    await action(staff, "Refresh saved records").click();
+    await staff.getByRole("alert").filter({ hasText: "FlowDesk is temporarily unavailable" }).waitFor();
+    assert.equal(await action(staff, "I reviewed the saved records").isDisabled(), true);
+    assert.equal(await action(staff, "Record reply").isDisabled(), true);
     await action(staff, "Refresh saved records").click();
     await staff.getByText(replyText, { exact: true }).waitFor();
+    await action(staff, "I reviewed the saved records").click();
     assert.equal(replyWrites, 1);
     await staff.getByLabel("Status", { exact: true }).last().selectOption("pending");
     await action(staff, "Save status").click();
@@ -291,6 +298,7 @@ try {
     await heading(staff, "Memberships").waitFor();
     await staff.getByText("Administrator", { exact: true }).first().waitFor();
     assert.equal(await staff.getByRole("button", { name: /invite|remove staff/i }).count(), 0);
+    await shot(staff, "13-team-roster");
   });
 
   const other = await pageAt();

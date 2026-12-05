@@ -2,7 +2,7 @@
 
 FlowDesk AI is a multi-tenant support operations workspace for ecommerce teams. Staff can triage tickets, record local replies and internal notes, and review customer, order, and fulfillment records.
 
-**CP02-D staff workspace.** The inbox, customer directory, order details, read-only team roster, and public support form use real API operations and synthetic demo data. Public requests record unverified claims. Staff replies are recorded locally. [Workspace design and qualification](docs/checkpoints/CP02-D.md)
+**CP02 support workspace.** The inbox, customer directory, order details, read-only team roster, and public support form use real API operations and synthetic demo data. Public requests record unverified claims. Staff replies are recorded locally. [Workspace](docs/checkpoints/CP02-D.md) · [Qualification](docs/checkpoints/CP02-E.md)
 
 ## Try the isolated workspace
 

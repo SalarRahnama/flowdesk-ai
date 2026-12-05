@@ -14,13 +14,15 @@ type Filters = { status: string; priority: string; assignment: string };
 export function Inbox({ ticketId }: { ticketId?: string }) {
   const { org } = useScope();
   const [filter, setFilter] = useState<Filters>({ status: "", priority: "", assignment: "" });
-  const [creation, setCreation] = useState(false);
+  const [creation, setCreation] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const base = `/staff/${org.slug}/inbox`;
+  const currentView = ticketId ?? "list";
+  if (creation && creation !== currentView) setCreation(null);
   const refresh = () => setVersion(value => value + 1);
   return <section className="fd-inbox" data-detail={!!ticketId}>
     <header className="fd-page-title"><div><h1>Inbox</h1><p>Manage support requests across your workspace.</p></div>
-      {org.support_capabilities.includes("tickets:create") && <button type="button" className="fd-primary" onClick={() => setCreation(true)}>
+      {org.support_capabilities.includes("tickets:create") && <button type="button" className="fd-primary" onClick={() => setCreation(currentView)}>
         <Icon name="plus" /> New ticket</button>}</header>
     <div className="fd-inbox-grid">
       <section className="fd-panel fd-ticket-collection" aria-label="Ticket collection">
@@ -43,7 +45,7 @@ export function Inbox({ ticketId }: { ticketId?: string }) {
         <aside className="fd-panel fd-inbox-placeholder fd-context-placeholder"><Empty title="Ticket details">Status, assignment, and order evidence appear here when a ticket is open.</Empty></aside>
       </>}
     </div>
-    {creation && <CreateTicket close={() => setCreation(false)} complete={() => { refresh(); setCreation(false); }} />}
+    {creation === currentView && <CreateTicket close={() => setCreation(null)} complete={() => { refresh(); setCreation(null); }} />}
   </section>;
 }
 

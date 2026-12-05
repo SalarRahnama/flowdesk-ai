@@ -10,6 +10,8 @@ Use 200 with a representation, 201 for creation with `Location` when a detail UR
 
 CP02-C public intake requires a canonical lowercase UUIDv4 `Idempotency-Key`. Replay rechecks eligibility and returns the same generic 200 for matching canonical input. Conflicting reuse returns 409. The organization-scoped intake message stores the key and request hashes for the lifetime of that record. External message send, workflow start, upload completion, approval writes and action scheduling have their own proposed idempotency contracts.
 
+CP02-E rate-limits eligible intake across enabled organizations and per organization. Unknown, disabled and suspended slugs share a separate fixed bucket with a one-minute TTL. Eligibility is checked again inside the PostgreSQL write transaction. The browser retains the original payload and key only while the intake page stays mounted. Staff ticket creation, local replies and notes have no automatic replay.
+
 | Area | Representative endpoints | Access and checkpoint |
 | --- | --- | --- |
 | Health | `GET /health/live`, `GET /health/ready` outside versioned prefix | CP01 liveness is process-only, readiness checks required dependencies. Minimal status, network-scoped details. |

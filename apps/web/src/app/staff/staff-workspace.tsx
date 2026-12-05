@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { RequestError, errorText, orgPath, record, request, sessionResponse, workspaceResponse,
   type Schema, type Workspace } from "../../lib/support-client";
 import { Brand, Empty, Icon, Loading, Notice, ReadProblem, Scope, useAction, useRead } from "./support-ui";
@@ -23,8 +23,8 @@ async function memberships(session: Identity["session"], signal?: AbortSignal): 
   return { session, items: data.items };
 }
 
-function AuthSurface({ children }: { children: React.ReactNode }) {
-  return <main className="fd-entry" id="staff-content">
+function AuthSurface({ children, privateView = false }: { children: React.ReactNode; privateView?: boolean }) {
+  return <main className={privateView ? "fd-entry fd-private" : "fd-entry"} id="staff-content">
     <aside className="fd-entry-aside"><Brand /><div className="fd-entry-motif" aria-hidden="true"><i /><i /><i /></div>
       <div className="fd-entry-copy"><h2>Support operations</h2><p>Customer conversations, orders, and fulfillment in one staff workspace.</p></div>
       <Link href="/system/status"><Icon name="status" /> System status</Link>
@@ -33,7 +33,9 @@ function AuthSurface({ children }: { children: React.ReactNode }) {
   </main>;
 }
 
-function Login({ signedIn, message }: { signedIn: (identity: Identity) => void; message: string }) {
+function Login({ signedIn, sessionChanged, message }: {
+  signedIn: (identity: Identity) => void; sessionChanged: () => void; message: string;
+}) {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [retryAt, setRetryAt] = useState(0);
@@ -58,6 +60,7 @@ function Login({ signedIn, message }: { signedIn: (identity: Identity) => void; 
         const { data } = await request<Identity["session"]>("/auth/login", {
           method: "POST", csrf: proof.data.csrf_token, body, validate: sessionResponse,
         });
+        sessionChanged();
         const loaded = await memberships(data);
         if (current()) signedIn(loaded);
       } catch (reason) {
@@ -110,12 +113,53 @@ export function StaffWorkspace() {
   const [locking, setLocking] = useState(false);
   const signOutAction = useAction();
   const scopeEpoch = useRef(0);
+  const sessionChannel = useRef<BroadcastChannel>(null);
   if (departing && departing !== slug) setDeparting(null);
+  const revalidate = useCallback(() => {
+    scopeEpoch.current++;
+    setIdentity(null);
+    setDeparting(null);
+    setLocking(false);
+    setProblem(null);
+    setChecking(true);
+    setAttempt(value => value + 1);
+  }, []);
+  const sessionChanged = useCallback(() => sessionChannel.current?.postMessage("changed"), []);
   const expire = useCallback(() => {
     scopeEpoch.current++;
     setIdentity(null);
     setMessage("Your session expired. Sign in again.");
   }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    const conceal = () => { root.dataset.flowdeskSessionHidden = "true"; };
+    const recheck = () => {
+      conceal();
+      revalidate();
+    };
+    const visibility = () => {
+      if (document.visibilityState === "hidden") conceal();
+      else if (root.dataset.flowdeskSessionHidden) recheck();
+    };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) recheck(); };
+    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("flowdesk-staff-session") : null;
+    sessionChannel.current = channel;
+    if (channel) channel.onmessage = event => { if (event.data === "changed") recheck(); };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", conceal);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      sessionChannel.current = null;
+      channel?.close();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", conceal);
+      window.removeEventListener("pageshow", restore);
+      delete root.dataset.flowdeskSessionHidden;
+    };
+  }, [revalidate]);
+  useLayoutEffect(() => {
+    if (!checking && document.visibilityState === "visible") delete document.documentElement.dataset.flowdeskSessionHidden;
+  }, [checking, identity]);
   useEffect(() => {
     const controller = new AbortController();
     const epoch = scopeEpoch.current;
@@ -149,6 +193,7 @@ export function StaffWorkspace() {
           return;
         }
       }
+      sessionChanged();
       if (current()) {
         setIdentity(null);
         setLocking(false);
@@ -162,7 +207,7 @@ export function StaffWorkspace() {
   if (problem && !identity) return <AuthSurface><h1>Staff workspace</h1><ReadProblem error={problem} retry={() => {
     setChecking(true); setProblem(null); setAttempt(value => value + 1);
   }} /></AuthSurface>;
-  if (!identity) return <Login message={message} signedIn={data => {
+  if (!identity) return <Login message={message} sessionChanged={sessionChanged} signedIn={data => {
     scopeEpoch.current++;
     setMessage("");
     setIdentity(data);
@@ -176,7 +221,7 @@ export function StaffWorkspace() {
     {identity.items.map(org => <option key={org.org_id} value={org.slug}>{org.name}</option>)}
   </select>;
   const logout = <button type="button" className="fd-quiet" onClick={signOut}>Sign out</button>;
-  if (!slug || !valid || !identity.items.some(org => org.slug === slug)) return <AuthSurface>
+  if (!slug || !valid || !identity.items.some(org => org.slug === slug)) return <AuthSurface privateView>
     <h1>Choose a workspace</h1><p className="fd-muted">Signed in as <strong>{identity.session.email}</strong></p>
     {slug && <Notice>Organization unavailable.</Notice>}
     <div className="fd-form"><label>Organization{picker}</label>
@@ -209,7 +254,7 @@ function Organization({ slug, section, id, csrf, email, expire, picker, logout }
   }, [available, csrf, expire]);
   const nav = org ? sections.filter(item => item === "team" ? org.capabilities.includes("members:read") :
     org.support_capabilities.includes(({ inbox: "tickets:read", customers: "customers:read", orders: "orders:read" } as const)[item])) : [];
-  return <div className="fd-workspace">
+  return <div className="fd-workspace fd-private">
     <a className="fd-skip" href="#staff-content">Skip to workspace</a>
     <aside className="fd-sidebar"><Link href="/staff" aria-label="FlowDesk workspace selection"><Brand /></Link>
       <nav aria-label="Workspace">{nav.map(item => <Link key={item} href={`/staff/${slug}/${item}`} aria-current={section === item ? "page" : undefined}>

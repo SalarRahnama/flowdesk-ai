@@ -716,6 +716,25 @@ class Project:
         )
         self.log(kind="intake_populated_downgrade", rejected=True)
 
+    def qualify_populated_upgrade(self):
+        run = ("run", "--rm", "--no-deps", "-T", "migrate", "python")
+        migration = (*run, "-m", "flowdesk.migrate")
+        snapshot = (*run, "-c", (ROOT / "scripts/intake_upgrade.py").read_text(encoding="utf-8"))
+        db = self.check_ownership("db")["Id"]
+        before = json.loads(self.compose(*snapshot, "qualified"))
+        self.compose(*migration, "downgrade-to-intake-test")
+        require(
+            before == json.loads(self.compose(*snapshot, "intake")), "CP02-C rollback changed rows"
+        )
+        for _ in range(2):
+            self.compose(*migration, "upgrade")
+            require(
+                before == json.loads(self.compose(*snapshot, "qualified")),
+                "CP02-E upgrade changed rows",
+            )
+        require(self.check_ownership("db")["Id"] == db, "CP02-E upgrade replaced the database")
+        self.log(kind="cp02e_populated_upgrade", preserved_rows=before["counts"], repeated=True)
+
     def workspace(self):
         run = ("run", "--rm", "--no-deps", "-T", "migrate", "python")
         toggle = (*run, "-m", "flowdesk.staff_operator", "intake", "shop-a")
@@ -743,6 +762,31 @@ class Project:
                 checks=browser["checks"],
                 screenshots=browser["screenshots"],
                 final_state=verified,
+            )
+            engines = self.env.get("FLOWDESK_QUALIFICATION_BROWSERS", "chromium")
+            qualified = self.command(
+                node,
+                str(ROOT / "apps/web/scripts/qualification-browser.mjs"),
+                self.base,
+                engines,
+                timeout=235,
+                input_text=self.fixture_password + "\n",
+            )
+            self.log(kind="qualification_browsers", results=json.loads(qualified))
+            samples = self.command(
+                "docker",
+                "stats",
+                "--no-stream",
+                "--format",
+                "{{.CPUPerc}} {{.MemUsage}}",
+                *(
+                    self.check_ownership(service)["Id"]
+                    for service in ("web", "api", "worker", "db", "redis")
+                ),
+            ).splitlines()
+            self.log(
+                kind="resource_sample",
+                services=dict(zip(("web", "api", "worker", "db", "redis"), samples, strict=True)),
             )
         finally:
             self.compose(*toggle, "disable")
@@ -830,6 +874,7 @@ class Project:
         self.identity()
         self.support()
         self.business()
+        self.qualify_populated_upgrade()
         self.workspace()
 
 

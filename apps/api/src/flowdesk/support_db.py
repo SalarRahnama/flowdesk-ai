@@ -263,6 +263,8 @@ async def transition_ticket(
     ticket_id: UUID,
     expected_revision: int,
     change: StatusChange | PriorityChange | AssignmentChange,
+    *,
+    expected_snapshot: Ticket | None = None,
 ) -> Ticket | None:
     """Commit one already-authorized staff transition with its event in the caller's transaction."""
     await fence_support_authority(scope)
@@ -271,7 +273,9 @@ async def transition_ticket(
     ).fetchone()
     if row is None:
         return None
-    if row["revision"] != expected_revision:
+    if row["revision"] != expected_revision or (
+        expected_snapshot is not None and Ticket.model_validate(row) != expected_snapshot
+    ):
         raise RevisionConflict("ticket revision changed")
 
     match change:

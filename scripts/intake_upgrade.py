@@ -1,4 +1,4 @@
-"""Compare only pre-CP02-C columns and verify new defaults on populated upgrades."""
+"""Compare populated support data across the CP02-C and CP02-E schema boundaries."""
 
 import hashlib
 import json
@@ -8,9 +8,15 @@ import sys
 from sqlalchemy import select, text
 
 from flowdesk import identity_schema, support_schema
-from flowdesk.migrate import REVISION, SUPPORT_REVISION, owner_engine
+from flowdesk.migrate import INTAKE_REVISION, REVISION, SUPPORT_REVISION, owner_engine
 
-expected = {"before": SUPPORT_REVISION, "after": REVISION}[sys.argv[1]]
+mode = sys.argv[1]
+expected = {
+    "before": SUPPORT_REVISION,
+    "after": REVISION,
+    "intake": INTAKE_REVISION,
+    "qualified": REVISION,
+}[mode]
 assert os.environ.get("FLOWDESK_AUTH_MODE") == "test"
 with owner_engine().begin() as conn:
     conn.execute(text("SET LOCAL ROLE flowdesk_schema_owner"))
@@ -19,17 +25,34 @@ with owner_engine().begin() as conn:
     digest = hashlib.sha256()
     for metadata in (identity_schema.metadata, support_schema.metadata):
         for table in sorted(metadata.tables.values(), key=lambda item: item.fullname):
-            rows = conn.execute(select(table).order_by(*table.primary_key.columns)).all()
+            keys = ", ".join(column.name for column in table.primary_key.columns)
+            rows = (
+                conn.execute(text(f"SELECT to_jsonb(t) FROM {table.fullname} t ORDER BY {keys}"))
+                if mode in {"intake", "qualified"}
+                else conn.execute(select(table).order_by(*table.primary_key.columns))
+            ).all()
             assert rows, f"Expected populated table {table.name}"
             counts[table.name] = len(rows)
             digest.update(
-                json.dumps([table.name, [list(row) for row in rows]], default=str).encode()
+                json.dumps(
+                    [table.name, [list(row) for row in rows]], default=str, sort_keys=True
+                ).encode()
             )
-    if expected == REVISION:
+    if mode == "after":
         for schema, table, changed in (
             ("flowdesk_identity_data", "organizations", "intake_enabled"),
             ("flowdesk_identity_data", "organization_memberships", "NOT support_enabled"),
             ("flowdesk_support", "ticket_messages", "claimed_contact IS NOT NULL"),
         ):
             assert conn.scalar(text(f"SELECT count(*) FROM {schema}.{table} WHERE {changed}")) == 0
+    elif mode in {"intake", "qualified"}:
+        assert (
+            conn.scalar(
+                text(
+                    "SELECT count(*) FROM flowdesk_support.ticket_messages "
+                    "WHERE claimed_contact IS NOT NULL"
+                )
+            )
+            > 0
+        )
 print(json.dumps({"counts": counts, "snapshot": digest.hexdigest()}, sort_keys=True))
