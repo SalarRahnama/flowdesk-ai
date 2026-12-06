@@ -34,6 +34,8 @@ The small Linux-contained worker retains the existing deployment and lockfiles. 
 
 CP03-B uses pinned pypdf 7.2.0 for text-bearing PDFs. The BSD-3-Clause library provides page-level extraction without a native parser dependency. Decompression and PDF object traversal take place in the isolated Linux parser service with independent resource limits. [Package metadata](https://pypi.org/project/pypdf/7.2.0/) · [Extraction limits](https://pypdf.readthedocs.io/en/stable/user/extract-text.html)
 
+CP03-C qualifies the upstream FP32 Multilingual E5-small export using a pinned optional ONNX Runtime CPU and Tokenizers environment. The default installation requires no model artifacts. [Pinned artifact and runtime contract](checkpoints/CP03-C.md#model-artifact-and-provider-contract)
+
 ## Identity, contracts and persistence alternatives
 
 Use server-side opaque cookie sessions with database revocation, same-origin routing and CSRF controls. Compare self-contained JWTs, which complicate immediate revocation, and managed OIDC, which adds external dependency and provisioning but becomes attractive for MFA and enterprise SSO. CP02 validates session rotation, membership revocation, and organization selection. [Session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)

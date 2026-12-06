@@ -154,11 +154,49 @@ def renewal(job):
     return {"renewal_waited_past_expiry": True}
 
 
+def citation_race(request_data):
+    headers, payload = request_data
+    member = {"org": TENANT, "member": UUID(int=302)}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as conn:
+            conn.execute(text("SET LOCAL ROLE flowdesk_schema_owner"))
+            pid = conn.scalar(text("SELECT pg_backend_pid()"))
+            conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:label,2048))"),
+                {"label": str(TENANT)},
+            )
+            future = pool.submit(
+                request,
+                "/knowledge/citations/resolve",
+                headers | {"Content-Type": "application/json"},
+                json.dumps(payload).encode(),
+            )
+            wait_for_lock(pid, future, "advisory")
+            conn.execute(
+                text("""UPDATE flowdesk_identity_data.organization_memberships
+                SET support_enabled=false WHERE (org_id,id)=(:org,:member)"""),
+                member,
+            )
+        try:
+            assert future.result() == 403
+        finally:
+            with DB.begin() as conn:
+                conn.execute(text("SET LOCAL ROLE flowdesk_schema_owner"))
+                conn.execute(
+                    text("""UPDATE flowdesk_identity_data.organization_memberships
+                    SET support_enabled=true WHERE (org_id,id)=(:org,:member)"""),
+                    member,
+                )
+    return {"actual_advisory_wait": True, "status": 403}
+
+
 action, *arguments = sys.argv[1:]
 if action == "authority":
     result = authority(json.load(sys.stdin), *arguments)
 elif action == "renew":
     result = renewal(*arguments)
+elif action == "citation":
+    result = citation_race(json.load(sys.stdin))
 else:
     raise SystemExit(2)
 print(json.dumps(result))

@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
+from itertools import batched
 from threading import Event, Thread, get_ident
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from redis.exceptions import RedisError
 
+from .embedding import SEMANTIC, EmbeddingError, SemanticClient
 from .knowledge_parse import PARSERS, build_chunks
 from .knowledge_parser import parse
 from .knowledge_source import (
@@ -149,6 +151,49 @@ def process_source(settings, store, lease, job_id, barrier):
     }
 
 
+def index_source(settings, lease, job_id, barrier):
+    generation = lease["generation"]
+    if lease["embedding_profile"] != SEMANTIC:
+        raise SourceError("incompatible_profile")
+    with connect(settings) as conn:
+        chunks = conn.execute(
+            f"SELECT * FROM {SCHEMA}.reindex_input(%s,%s)", (job_id, generation)
+        ).fetchall()
+    if not chunks or len(chunks) > 128:
+        raise SourceError("embedding_input_limit")
+    output = []
+    with heartbeat(settings, job_id, generation) as lost:
+        if barrier.scenario == "index_hold" and generation == 1:
+            barrier.wait(generation, "indexing")
+        try:
+            client = SemanticClient()
+            for group in batched(chunks, 4):
+                mapped = client.passages([item["content"] for item in group], lost)
+                for item, units in zip(group, mapped, strict=True):
+                    for unit in units:
+                        output.append(
+                            {
+                                "chunk_id": str(item["chunk_id"]),
+                                "source_start": item["source_start"] + unit.start,
+                                "source_end": item["source_start"] + unit.end,
+                                "tokens": unit.tokens,
+                                "vector": json.dumps(
+                                    unit.vector, separators=(",", ":"), allow_nan=False
+                                ),
+                            }
+                        )
+        except EmbeddingError:
+            raise SourceError("lease_lost" if lost.is_set() else "embedding_unavailable") from None
+        if lost.is_set():
+            raise SourceError("lease_lost")
+    with connect(settings) as conn:
+        if not renew(conn, job_id, generation):
+            raise SourceError("lease_lost")
+    if len(output) > 512:
+        raise SourceError("embedding_input_limit")
+    return output
+
+
 def publish_slots(conn) -> list[UUID]:
     return [
         row["job_id"] for row in conn.execute(f"SELECT {SCHEMA}.publish_due() AS job_id").fetchall()
@@ -254,7 +299,12 @@ def process(settings: Settings, redis, store: LocalBlobStore, job_id: UUID) -> N
     try:
         if barrier.scenario == "exhaust" or (barrier.scenario == "transient" and generation == 1):
             raise SourceError("storage_unavailable")
-        output = process_source(settings, store, lease, job_id, barrier)
+        indexing = lease["parser_revision"] == "semantic-reindex-v1"
+        output = (
+            index_source(settings, lease, job_id, barrier)
+            if indexing
+            else process_source(settings, store, lease, job_id, barrier)
+        )
         if barrier.scenario == "withdraw_during_parse":
             barrier.wait(generation, "before_finish")
     except SourceError as error:
@@ -273,7 +323,13 @@ def process(settings: Settings, redis, store: LocalBlobStore, job_id: UUID) -> N
         return
     try:
         with connect(settings) as conn:
-            recorded = finish(conn, job_id, generation, output)
+            if indexing:
+                recorded = conn.execute(
+                    f"SELECT {SCHEMA}.finish_reindex(%s,%s,%s) AS accepted",
+                    (job_id, generation, Jsonb(output)),
+                ).fetchone()["accepted"]
+            else:
+                recorded = finish(conn, job_id, generation, output)
             if recorded and barrier.scenario == "rollback" and generation == 1:
                 barrier.wait(generation, "precommit")
                 raise QualificationRollback

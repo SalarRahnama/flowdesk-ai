@@ -6,6 +6,8 @@ FlowDesk AI is a multi-tenant support operations workspace for ecommerce teams. 
 
 **CP03-B knowledge ingestion.** Administrators can upload private PDF, UTF-8 TXT, and Markdown versions, inspect staged chunks and job status, and explicitly publish or withdraw policies. Parsing runs in a network-isolated Linux container. The deterministic vector profile supports lifecycle qualification. [Ingestion and qualification](docs/checkpoints/CP03-B.md)
 
+**CP03-C knowledge retrieval.** Staff can retrieve published policy evidence and revalidate citations. The default stack runs without model weights. A separate local CPU profile supports English and Persian semantic evaluation. [Retrieval checkpoint](docs/checkpoints/CP03-C.md)
+
 ## Try the isolated workspace
 
 On Windows with the Docker Linux engine available, start the dedicated synthetic demo. It prints the actual loopback URLs and preserves its own volumes across stops. Sign in as `shared@flowdesk.test` to compare Shop A’s administrator workspace with Shop B’s support workspace. `admin-a@flowdesk.test`, `agent-a@flowdesk.test`, `admin-b@flowdesk.test`, and `agent-b@flowdesk.test` are also available. Intake is enabled only for Shop A.

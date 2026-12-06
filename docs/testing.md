@@ -15,7 +15,7 @@ Use fast unit tests for business rules, permission checks, schema validation and
 | CP08 | Full regression, WCAG-oriented keyboard and assistive smoke, performance budgets, ASVS control review, deployment and backup/restore drills. |
 | CP09 | Fresh-checkout reproduction of release commands, scenario trace, checks and demo evidence. |
 
-[CP03-B](checkpoints/CP03-B.md#local-verification) runs B01–B18 through the existing Compose smoke entry point. Its tests use the Next.js proxy, FastAPI, PostgreSQL, the private source volume, the isolated parser and the Dramatiq worker in an owned project. CP03-C adds retrieval and citation behavior.
+[CP03-B](checkpoints/CP03-B.md#local-verification) runs B01–B18 through the existing Compose smoke entry point. [CP03-C](checkpoints/CP03-C.md#reproduction) adds real PostgreSQL retrieval and citation checks to that same model-free path. The optional pinned CPU model, calibration, held-out benchmark and provider recovery use a separate owned Compose project.
 
 Capture actual status and environment for every check. Keep deterministic CI separate from optional paid-provider evaluations and disclose all omitted runs. A green component check does not establish a system outcome. See [evaluation](evaluation-protocol.md) for scenario metrics and [roadmap](roadmap.md) for acceptance.
 

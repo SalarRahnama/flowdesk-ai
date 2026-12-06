@@ -34,6 +34,10 @@ const business = [
   { path: version + "/" + uuid + "/chunks", methods: ["GET"], query: queryPage },
   { path: version + "/" + uuid + "/publish", methods: ["POST"], query: [] },
   { path: "jobs/" + uuid, methods: ["GET"], query: [] },
+  { path: "knowledge/retrievals", methods: ["POST"], query: [] },
+  { path: "knowledge/citations/resolve", methods: ["POST"], query: [] },
+  { path: "knowledge/profile", methods: ["GET", "POST"], query: [] },
+  { path: "knowledge/versions/" + uuid + "/reindex", methods: ["POST"], query: [] },
 ].map(({ path, methods, query }) => ({
   pattern: new RegExp("^orgs/" + slug + "/" + path + "$"), methods, query,
 }));

@@ -88,6 +88,7 @@ class UploadMetadata(Input):
     locale: str = Field(pattern=r"^[a-z]{2}(?:-[A-Z]{2})?$", max_length=5)
     effective_from: AwareDatetime
     effective_until: AwareDatetime | None = None
+    conflict_key: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
 
     @field_validator("title", "filename")
     @classmethod
@@ -186,6 +187,11 @@ class JobCompletion(BaseModel):
     normalized_chars: int | None
 
 
+class IndexCompletion(BaseModel):
+    unit_count: int
+    source_manifest: str
+
+
 class KnowledgeJob(BaseModel):
     id: UUID
     version_id: UUID
@@ -198,7 +204,9 @@ class KnowledgeJob(BaseModel):
     created_at: datetime
     updated_at: datetime
     next_eligible_at: datetime | None
-    completion: JobCompletion | None
+    completion: JobCompletion | IndexCompletion | None
+    kind: str | None = None
+    target_profile: str | None = None
 
 
 def not_found():
@@ -370,7 +378,8 @@ async def upload(request, response, org, key, header, document=None):
             )
             screen_upload(source, revision)
             checksum = digest(source)
-            payload = data.model_dump(mode="json") | {
+            excluded = {"conflict_key"} if data.conflict_key is None else set()
+            payload = data.model_dump(mode="json", exclude=excluded) | {
                 "source_bytes": len(source),
                 "mime": mime,
                 "parser": revision,

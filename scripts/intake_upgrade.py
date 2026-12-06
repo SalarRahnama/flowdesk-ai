@@ -33,8 +33,13 @@ with owner_engine().begin() as conn:
     for metadata in (identity_schema.metadata, support_schema.metadata):
         for table in sorted(metadata.tables.values(), key=lambda item: item.fullname):
             keys = ", ".join(column.name for column in table.primary_key.columns)
+            projection = (
+                "to_jsonb(t)-'knowledge_profile'"
+                if table.name == "organizations"
+                else "to_jsonb(t)"
+            )
             rows = (
-                conn.execute(text(f"SELECT to_jsonb(t) FROM {table.fullname} t ORDER BY {keys}"))
+                conn.execute(text(f"SELECT {projection} FROM {table.fullname} t ORDER BY {keys}"))
                 if mode in {"intake", "qualified", "cp02e"}
                 else conn.execute(select(table).order_by(*table.primary_key.columns))
             ).all()
@@ -53,6 +58,14 @@ with owner_engine().begin() as conn:
         ):
             assert conn.scalar(text(f"SELECT count(*) FROM {schema}.{table} WHERE {changed}")) == 0
     elif mode in {"intake", "qualified", "cp02e"}:
+        if mode == "qualified":
+            assert (
+                conn.scalar(
+                    text("""SELECT count(*) FROM flowdesk_identity_data.organizations
+                WHERE knowledge_profile<>'offline-sha256-unit-v1'""")
+                )
+                == 0
+            )
         assert (
             conn.scalar(
                 text(

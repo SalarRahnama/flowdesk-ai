@@ -49,13 +49,15 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
             WHERE n.nspname='flowdesk_knowledge' AND c.relkind='r'
         """)
         ).all()
-        assert set(actual) == {(name, True, True, "flowdesk_schema_owner") for name in DATA}
+        assert set(actual) == {
+            (name, True, True, "flowdesk_schema_owner") for name in (*DATA, "knowledge_embeddings")
+        }
         assert (
             conn.scalar(
                 text("""SELECT count(*) FROM pg_tables WHERE schemaname IN
                     ('flowdesk_identity_data','flowdesk_support','flowdesk_knowledge')""")
             )
-            == 16
+            == 17
         )
         privileges = conn.execute(
             text("""
@@ -83,10 +85,28 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
             ("accept_upload", "flowdesk_knowledge_http", False, False),
             ("read_inventory", "flowdesk_knowledge_http", False, False),
             ("change_publication", "flowdesk_knowledge_http", False, False),
+            ("source_manifest", "flowdesk_schema_owner", False, False),
+            ("published_actor", "flowdesk_knowledge_http", False, False),
+            ("active_profile", "flowdesk_knowledge_http", False, False),
+            ("index_ready", "flowdesk_knowledge_http", False, False),
+            ("request_reindex", "flowdesk_knowledge_http", False, False),
+            ("choose_profile", "flowdesk_knowledge_http", False, False),
+            ("eligible_evidence", "flowdesk_knowledge_http", False, False),
+            ("rank_evidence", "flowdesk_knowledge_http", False, False),
+            ("resolve_evidence", "flowdesk_knowledge_http", False, False),
+            ("reindex_denial", "flowdesk_job_writer", False, False),
+            ("reindex_input", "flowdesk_job_writer", True, False),
+            ("finish_reindex", "flowdesk_job_writer", True, False),
         }
         assert all(
-            definer and settings == ["search_path=pg_catalog, pg_temp"] and not public
-            for _, _, definer, settings, _, _, public in privileges
+            definer
+            == (
+                name
+                not in {"source_manifest", "eligible_evidence", "index_ready", "reindex_denial"}
+            )
+            and settings == ["search_path=pg_catalog, pg_temp"]
+            and not public
+            for name, _, definer, settings, _, _, public in privileges
         )
         assert (
             conn.scalar(
@@ -239,8 +259,8 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
     print(
         json.dumps(
             {
-                "catalog_entities": 16,
-                "force_rls": 4,
+                "catalog_entities": 17,
+                "force_rls": 5,
                 "tenant_tables": 4,
                 "composite_fk_denials": 4,
                 "runtime_denials": 8,

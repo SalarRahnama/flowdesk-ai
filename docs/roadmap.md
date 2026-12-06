@@ -32,7 +32,7 @@ The [CP02-A staff and tenant foundation](checkpoints/CP02-A.md) precedes the [CP
 
 1. [CP03-A](checkpoints/CP03-A.md) builds the job ledger, worker fencing and private deterministic TXT ingestion.
 2. [CP03-B](checkpoints/CP03-B.md) adds authorized PDF, TXT and Markdown upload, bounded parsing, versioning and publication.
-3. CP03-C adds embedding profiles, exact retrieval, relevance evaluation, citations and source lifecycle enforcement.
+3. [CP03-C](checkpoints/CP03-C.md) adds embedding profiles, exact retrieval, relevance evaluation, citations and source lifecycle enforcement.
 4. CP03-D adds document, knowledge-base and ingestion-job interfaces.
 5. CP03-E qualifies integrated RAG and prepares hosted CI and publication.
 

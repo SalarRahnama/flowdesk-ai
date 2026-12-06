@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from .knowledge_api import router as knowledge_router
 from .knowledge_limits import UploadLimits
 from .migrate import REVISION
+from .retrieval_api import router as retrieval_router
 from .settings import Settings
 from .staff_api import install_staff
 from .staff_db import runtime_pool
@@ -146,6 +147,7 @@ def create_app(
     app.include_router(public_router)
     app.include_router(support_router)
     app.include_router(knowledge_router)
+    app.include_router(retrieval_router)
 
     @app.get("/health/live", operation_id="healthLive")
     async def live(response: Response) -> LiveResponse:

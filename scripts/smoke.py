@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from knowledge_b_integration import KnowledgeB
 from knowledge_integration import KnowledgeExperiments
+from retrieval_integration import RetrievalSmoke
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "infra/docker/compose.yaml"
@@ -788,19 +789,42 @@ class Project:
             len(prior.split("|")) == 4, "Expected all four populated historical knowledge entities"
         )
         self.observe("cp03a_revision_incompatible", ready=False, database="unavailable")
+        self.compose(*migration, "upgrade-knowledge-ingest-test")
+        require(probe.sql(snapshot_string) == prior, "CP03-B migration changed CP03-A rows")
+        modern = json.loads(self.compose(*run, "-c", probe.probe, "modern"))
+        result = probe.reaches(
+            modern["job_id"], lambda row: row["state"] == "complete", "CP03-B modern fixture"
+        )
+        modern_snapshot = """SELECT concat_ws('|',
+          (SELECT md5(string_agg((to_jsonb(d)-'conflict_key')::text,',' ORDER BY d.id))
+           FROM flowdesk_knowledge.knowledge_documents d),
+          (SELECT md5(string_agg(to_jsonb(v)::text,',' ORDER BY v.id))
+           FROM flowdesk_knowledge.knowledge_document_versions v),
+          (SELECT md5(string_agg(to_jsonb(c)::text,',' ORDER BY c.id))
+           FROM flowdesk_knowledge.knowledge_chunks c),
+          (SELECT md5(string_agg((to_jsonb(j)-'target_profile')::text,',' ORDER BY j.id))
+           FROM flowdesk_knowledge.durable_jobs j));"""
+        captured = probe.sql(modern_snapshot)
+        require(
+            result["chunk_count"] > 0 and result["terminal_receipt"], "historical receipt missing"
+        )
+        self.observe("cp03b_revision_incompatible", ready=False, database="unavailable")
         for _ in range(2):
             self.compose(*migration, "upgrade")
-            require(probe.sql(snapshot_string) == prior, "CP03-B migration changed CP03-A rows")
+            require(
+                probe.sql(modern_snapshot) == captured, "CP03-C migration changed knowledge rows"
+            )
         require(
-            before == json.loads(self.compose(*snapshot, "qualified")), "CP03-B changed CP02 rows"
+            before == json.loads(self.compose(*snapshot, "qualified")), "CP03-C changed CP02 rows"
         )
-        require(self.check_ownership("db")["Id"] == db, "CP03-B upgrade replaced PostgreSQL")
-        self.observe("cp03b_revision_restored", ready=True)
+        require(self.check_ownership("db")["Id"] == db, "CP03-C upgrade replaced PostgreSQL")
+        self.observe("cp03c_revision_restored", ready=True)
         self.log(
-            kind="cp03b_populated_upgrade",
+            kind="cp03c_populated_upgrade",
             knowledge_entities=4,
             cp02_entities=12,
             legacy_job=previous["job_id"],
+            modern_job=modern["job_id"],
             repeated=True,
             unchanged=True,
         )
@@ -948,6 +972,20 @@ class Project:
         self.workspace()
         KnowledgeExperiments(self, wait_for, require).run()
         KnowledgeB(self, wait_for, require).run()
+        RetrievalSmoke(self, wait_for, require).run()
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.migrate",
+            "downgrade-to-knowledge-ingest-test",
+            allowed=(1,),
+        )
+        self.log(kind="retrieval_populated_downgrade", rejected=True)
         self.compose(
             "run",
             "--rm",

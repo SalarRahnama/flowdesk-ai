@@ -16,7 +16,8 @@ SUPPORT_REVISION = "cp02b_001"
 INTAKE_REVISION = "cp02c_001"
 QUALIFIED_SUPPORT_REVISION = "cp02e_001"
 KNOWLEDGE_TXT_REVISION = "cp03a_001"
-REVISION = "cp03b_001"
+KNOWLEDGE_INGEST_REVISION = "cp03b_001"
+REVISION = "cp03c_001"
 
 
 def owner_engine():
@@ -51,12 +52,14 @@ def main():
             "upgrade",
             "upgrade-identity-test",
             "upgrade-knowledge-txt-test",
+            "upgrade-knowledge-ingest-test",
             "downgrade-empty",
             "downgrade-to-identity-empty",
             "downgrade-to-support-test",
             "downgrade-to-intake-test",
             "downgrade-to-qualified-support-test",
             "downgrade-to-knowledge-txt-test",
+            "downgrade-to-knowledge-ingest-test",
         ),
     )
     args = parser.parse_args()
@@ -77,6 +80,8 @@ def main():
                     command.upgrade(config, IDENTITY_REVISION)
                 elif args.action == "upgrade-knowledge-txt-test":
                     command.upgrade(config, KNOWLEDGE_TXT_REVISION)
+                elif args.action == "upgrade-knowledge-ingest-test":
+                    command.upgrade(config, KNOWLEDGE_INGEST_REVISION)
                 else:
                     target = {
                         "downgrade-to-identity-empty": IDENTITY_REVISION,
@@ -84,6 +89,7 @@ def main():
                         "downgrade-to-intake-test": INTAKE_REVISION,
                         "downgrade-to-qualified-support-test": QUALIFIED_SUPPORT_REVISION,
                         "downgrade-to-knowledge-txt-test": KNOWLEDGE_TXT_REVISION,
+                        "downgrade-to-knowledge-ingest-test": KNOWLEDGE_INGEST_REVISION,
                     }.get(args.action, "base")
                     command.downgrade(config, target)
         print(f"Database migration {args.action} complete")

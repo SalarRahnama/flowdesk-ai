@@ -1,0 +1,41 @@
+services:
+  api:
+    environment:
+      FLOWDESK_SEMANTIC_LOCAL: "1"
+      FLOWDESK_SEMANTIC_EVIDENCE: /qualification/semantic.json
+    volumes:
+      - embedding-socket:/var/lib/flowdesk/embedding:ro
+      - "${FLOWDESK_SEMANTIC_EVIDENCE_DIR:?set an owned evidence directory}:/qualification:ro"
+  worker:
+    environment:
+      FLOWDESK_SEMANTIC_LOCAL: "1"
+    volumes:
+      - embedding-socket:/var/lib/flowdesk/embedding:ro
+  embedding:
+    platform: linux/amd64
+    build:
+      context: ../../apps/api
+      target: embedding
+    network_mode: none
+    read_only: true
+    init: true
+    restart: "on-failure:3"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1800m
+    cpus: 2
+    pids_limit: 32
+    environment:
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "2"
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - embedding-socket:/var/lib/flowdesk/embedding
+      - "${FLOWDESK_MODEL_DIR:?set the pinned artifact directory}:/models:ro"
+    healthcheck:
+      test: ["CMD", "test", "-S", "/var/lib/flowdesk/embedding/model.sock"]
+      interval: 3s
+      timeout: 1s
+      retries: 35
+volumes:
+  embedding-socket:
