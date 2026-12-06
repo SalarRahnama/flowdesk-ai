@@ -1,15 +1,43 @@
 param(
     [ValidateSet('Start', 'Upgrade', 'Stop', 'Status', 'ShowPassword')]
     [string]$Action = 'Start',
-    [ValidateRange(1024, 65535)] [int]$Port = 3000
+    [ValidateRange(1024, 65535)] [int]$Port = 3000,
+    [switch]$Knowledge,
+    [switch]$Semantic,
+    [string]$SemanticEvidence
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'The demo credential store requires PowerShell on Windows.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $artifact = Join-Path $root '.artifacts'
-$statePath = Join-Path $artifact 'cp02d-demo.dpapi.json'
+$checkpoint = if ($Knowledge) { 'cp03d' } else { 'cp02d' }
+$statePath = Join-Path $artifact "$checkpoint-demo.dpapi.json"
 $composePath = Join-Path $root 'infra/docker/compose.yaml'
+$semanticPath = Join-Path $root 'infra/docker/semantic.yaml'
+if ($Semantic -and (!$Knowledge -or $Action -notin 'Start','Upgrade')) {
+    throw 'Use -Semantic with -Knowledge and Start or Upgrade.'
+}
+if ($Knowledge -and $Action -in 'Start','Upgrade') {
+    $freeMiB = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024
+    if ($freeMiB -lt 2400) { throw 'At least 2,400 MiB free host RAM is required before starting the knowledge demo.' }
+    if (!(Test-Path -LiteralPath (Join-Path $root 'apps/api/.venv/Scripts/python.exe') -PathType Leaf)) {
+        throw 'Run scripts/setup.ps1 to prepare the pinned project toolchain.'
+    }
+}
+if ($Semantic) {
+    if (!$SemanticEvidence) { throw 'Pass the local qualification directory containing semantic.json.' }
+    $resolvedEvidence = (Resolve-Path -LiteralPath $SemanticEvidence).Path
+    if (!(Test-Path -LiteralPath (Join-Path $resolvedEvidence 'semantic.json') -PathType Leaf)) {
+        throw 'The semantic evidence file is missing.'
+    }
+    $modelDir = Join-Path $artifact 'model-cache/614241f622f53c4eeff9890bdc4f31cfecc418b3'
+    foreach ($modelFile in 'model.onnx','tokenizer.json') {
+        if (!(Test-Path -LiteralPath (Join-Path $modelDir $modelFile) -PathType Leaf)) {
+            throw 'The pinned model cache is missing. Run scripts/acquire_embedding.py with the project Python.'
+        }
+    }
+}
 
 function Protect-Value([string]$Value) {
     ConvertFrom-SecureString -SecureString (ConvertTo-SecureString -String $Value -AsPlainText -Force)
@@ -22,14 +50,14 @@ function Get-Secret {
 if (Test-Path -LiteralPath $statePath) {
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json -AsHashtable
 } else {
-    if ($Action -ne 'Start') { throw 'No CP02-D demonstration has been provisioned.' }
+    if ($Action -ne 'Start') { throw 'This FlowDesk demonstration has not been provisioned.' }
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
     try { $listener.Start() } catch [Net.Sockets.SocketException] {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
         $listener.Start()
     }
     try { $portInUse = $listener.LocalEndpoint.Port } finally { $listener.Stop() }
-    $project = 'flowdesk-cp02d-demo-' + ([guid]::NewGuid().ToString('N').Substring(0, 8))
+    $project = "flowdesk-$checkpoint-demo-" + ([guid]::NewGuid().ToString('N').Substring(0, 8))
     $alreadyExists = & docker ps -a -q --filter "label=com.docker.compose.project=$project"
     if ($LASTEXITCODE -or $alreadyExists) { throw 'Could not verify an unused demo project.' }
     $state = @{
@@ -46,8 +74,8 @@ if (Test-Path -LiteralPath $statePath) {
     $state | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8
 }
 
-if ($state.project -notmatch '^flowdesk-cp02d-demo-[0-9a-f]{8}$' -or [int]$state.port -notin 1024..65535) {
-    throw 'Invalid CP02-D demo state.'
+if ($state.project -notmatch "^flowdesk-$checkpoint-demo-[0-9a-f]{8}$" -or [int]$state.port -notin 1024..65535) {
+    throw 'Invalid FlowDesk demo state.'
 }
 if ($Action -eq 'ShowPassword') {
     ConvertFrom-SecureString -SecureString (ConvertTo-SecureString -String $state.password) -AsPlainText
@@ -69,6 +97,11 @@ foreach ($key in $required) {
 $env:FLOWDESK_AUTH_MODE = 'test'
 $env:FLOWDESK_WEB_HOST_PORT = [string]$state.port
 $projectArgs = @('compose','--project-name',$state.project,'--file',$composePath)
+if ($Semantic -or $state.semanticEvidence) {
+    $env:FLOWDESK_MODEL_DIR = Join-Path $artifact 'model-cache/614241f622f53c4eeff9890bdc4f31cfecc418b3'
+    $env:FLOWDESK_SEMANTIC_EVIDENCE_DIR = if ($Semantic) { $resolvedEvidence } else { $state.semanticEvidence }
+    $projectArgs += @('--file',$semanticPath)
+}
 
 function Invoke-Demo {
     & docker @projectArgs @args
@@ -81,7 +114,7 @@ if ($Action -in 'Start','Upgrade','Stop') {
     $expectedRoot = Split-Path -Parent $composePath
     foreach ($id in $ids) {
         $labels = & docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' $id
-        if ($LASTEXITCODE -or $labels -ne "$expectedRoot|$composePath") {
+        if ($LASTEXITCODE -or $labels -notin "$expectedRoot|$composePath", "$expectedRoot|$composePath,$semanticPath") {
             throw 'The demo project has containers from a different checkout or Compose file.'
         }
     }
@@ -96,7 +129,8 @@ if ($Action -eq 'Upgrade') {
     Invoke-Demo up --build --wait --wait-timeout 180
 }
 if ($Action -eq 'Start') {
-    if ($state.seeded) { Invoke-Demo up --wait --wait-timeout 180 }
+    if ($state.seeded -and $Semantic) { Invoke-Demo up --build --wait --wait-timeout 180 }
+    elseif ($state.seeded) { Invoke-Demo up --wait --wait-timeout 180 }
     else {
         Invoke-Demo up --build --wait --wait-timeout 180
         try {
@@ -111,8 +145,31 @@ if ($Action -eq 'Start') {
     }
 }
 $origin = "http://127.0.0.1:$($state.port)"
+if ($Knowledge -and $Action -in 'Start','Upgrade') {
+    if ($Semantic) {
+        $state.semanticEvidence = $resolvedEvidence
+        $state | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8
+    }
+    if (!$state.knowledgeSeeded -or (($Semantic -or $state.semanticEvidence) -and !$state.knowledgeIndexed)) {
+        $python = Join-Path $root 'apps/api/.venv/Scripts/python.exe'
+        try {
+            $password = ConvertFrom-SecureString -SecureString (ConvertTo-SecureString -String $state.password) -AsPlainText
+            $seedArgs = @((Join-Path $root 'scripts/knowledge_demo.py'), $origin)
+            if ($Semantic -or $state.semanticEvidence) { $seedArgs += '--semantic' }
+            $password | & $python @seedArgs
+            if ($LASTEXITCODE) { throw 'Synthetic knowledge seed did not finish. Rerun Start to reconcile.' }
+        } finally { Remove-Variable -Name password -ErrorAction SilentlyContinue }
+        $state.knowledgeSeeded = $true
+        $state.knowledgeIndexed = [bool]($Semantic -or $state.semanticEvidence)
+        $state | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8
+    }
+}
 "Project $($state.project)"
 "Staff $origin/login"
 "Support $origin/support/shop-a"
 "System $origin/system/status"
+if ($Knowledge) {
+    "Library $origin/staff/shop-a/knowledge"
+    "Retrieval $origin/staff/shop-a/knowledge/retrieval"
+}
 Invoke-Demo ps --all --format '{{.Service}} {{.State}} {{.Health}}'

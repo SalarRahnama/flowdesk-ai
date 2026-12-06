@@ -133,6 +133,14 @@ class AcceptedUpload(BaseModel):
     job_id: UUID
 
 
+class KnowledgeVersionSummary(BaseModel):
+    id: UUID
+    version_number: int
+    locale: str
+    processing_state: Literal["pending", "staged", "failed"]
+    published_at: datetime | None
+
+
 class KnowledgeDocument(BaseModel):
     id: UUID
     uploader_id: UUID
@@ -143,6 +151,8 @@ class KnowledgeDocument(BaseModel):
     updated_at: datetime
     withdrawn_at: datetime | None
     withdrawn_by: UUID | None
+    current_version: KnowledgeVersionSummary | None
+    latest_version: KnowledgeVersionSummary | None
 
 
 class KnowledgeVersion(BaseModel):
@@ -167,6 +177,9 @@ class KnowledgeVersion(BaseModel):
     published_by: UUID | None
     withdrawn_at: datetime | None
     withdrawn_by: UUID | None
+    ingest_job_id: UUID | None
+    index_job_id: UUID | None
+    semantic_index_ready: bool | None
 
 
 class KnowledgeChunk(BaseModel):
@@ -489,7 +502,7 @@ async def inventory(
         )
         after = cursor.decode(query.cursor) if query else None
         rows = await conn.execute(
-            f"SELECT {SCHEMA}.read_inventory(%s,%s,%s,%s,%s,%s,%s) AS value",
+            f"SELECT {SCHEMA}.workspace_inventory(%s,%s,%s,%s,%s,%s,%s) AS value",
             (
                 proof,
                 org,

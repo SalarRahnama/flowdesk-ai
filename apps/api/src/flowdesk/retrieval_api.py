@@ -74,6 +74,7 @@ class Citation(BaseModel):
     checksum: str
     profile: str
     similarity: float | None = None
+    conflict_key: str | None = None
 
 
 class Retrieval(BaseModel):

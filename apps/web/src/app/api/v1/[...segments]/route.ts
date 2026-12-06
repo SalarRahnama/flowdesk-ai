@@ -133,13 +133,14 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     const body = request.method === "GET" ? null : await bodyFor(request, limit, upload ? 8_000 : 4_000);
     const upstream = new URL(prefix + route, base);
     upstream.search = search.toString();
+    const inference = route.endsWith("/knowledge/retrievals");
     const response = await fetch(upstream, {
       method: request.method,
       body,
       headers,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(upload ? 15_000 : 5_000),
+      signal: AbortSignal.timeout(upload ? 15_000 : inference ? 11_000 : 5_000),
     });
     const output = new Headers({ "Cache-Control": "no-store" });
     for (const name of ["content-type", "retry-after", "x-request-id", "location", "etag"]) {

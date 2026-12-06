@@ -84,6 +84,7 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
             ("prepare_upload", "flowdesk_knowledge_http", False, False),
             ("accept_upload", "flowdesk_knowledge_http", False, False),
             ("read_inventory", "flowdesk_knowledge_http", False, False),
+            ("workspace_inventory", "flowdesk_knowledge_http", False, False),
             ("change_publication", "flowdesk_knowledge_http", False, False),
             ("source_manifest", "flowdesk_schema_owner", False, False),
             ("published_actor", "flowdesk_knowledge_http", False, False),
@@ -107,6 +108,11 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
             and settings == ["search_path=pg_catalog, pg_temp"]
             and not public
             for name, _, definer, settings, _, _, public in privileges
+        )
+        assert conn.scalar(
+            text("""SELECT has_function_privilege('flowdesk_runtime',
+            'flowdesk_knowledge.workspace_inventory(bytea,text,text,uuid,uuid,uuid,integer)',
+            'EXECUTE')""")
         )
         assert (
             conn.scalar(

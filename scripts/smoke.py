@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from knowledge_b_integration import KnowledgeB
 from knowledge_integration import KnowledgeExperiments
+from knowledge_workspace_integration import KnowledgeBrowser
 from retrieval_integration import RetrievalSmoke
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -818,7 +819,7 @@ class Project:
             before == json.loads(self.compose(*snapshot, "qualified")), "CP03-C changed CP02 rows"
         )
         require(self.check_ownership("db")["Id"] == db, "CP03-C upgrade replaced PostgreSQL")
-        self.observe("cp03c_revision_restored", ready=True)
+        self.observe("cp03d_revision_restored_from_cp03b", ready=True)
         self.log(
             kind="cp03c_populated_upgrade",
             knowledge_entities=4,
@@ -828,6 +829,14 @@ class Project:
             repeated=True,
             unchanged=True,
         )
+        candidate = probe.sql(modern_snapshot)
+        self.compose(*migration, "downgrade-to-knowledge-retrieval-test")
+        require(probe.sql(modern_snapshot) == candidate, "CP03-D projection rollback changed rows")
+        self.observe("cp03c_revision_incompatible", ready=False, database="unavailable")
+        self.compose(*migration, "upgrade")
+        require(probe.sql(modern_snapshot) == candidate, "CP03-D projection upgrade changed rows")
+        self.observe("cp03d_revision_restored", ready=True)
+        self.log(kind="cp03d_populated_upgrade", document_rows_unchanged=True)
 
     def workspace(self):
         run = ("run", "--rm", "--no-deps", "-T", "migrate", "python")
@@ -973,6 +982,7 @@ class Project:
         KnowledgeExperiments(self, wait_for, require).run()
         KnowledgeB(self, wait_for, require).run()
         RetrievalSmoke(self, wait_for, require).run()
+        KnowledgeBrowser(self, wait_for, require).offline()
         self.compose(
             "run",
             "--rm",

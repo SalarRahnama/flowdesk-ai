@@ -17,7 +17,8 @@ INTAKE_REVISION = "cp02c_001"
 QUALIFIED_SUPPORT_REVISION = "cp02e_001"
 KNOWLEDGE_TXT_REVISION = "cp03a_001"
 KNOWLEDGE_INGEST_REVISION = "cp03b_001"
-REVISION = "cp03c_001"
+KNOWLEDGE_RETRIEVAL_REVISION = "cp03c_001"
+REVISION = "cp03d_001"
 
 
 def owner_engine():
@@ -60,6 +61,7 @@ def main():
             "downgrade-to-qualified-support-test",
             "downgrade-to-knowledge-txt-test",
             "downgrade-to-knowledge-ingest-test",
+            "downgrade-to-knowledge-retrieval-test",
         ),
     )
     args = parser.parse_args()
@@ -90,6 +92,7 @@ def main():
                         "downgrade-to-qualified-support-test": QUALIFIED_SUPPORT_REVISION,
                         "downgrade-to-knowledge-txt-test": KNOWLEDGE_TXT_REVISION,
                         "downgrade-to-knowledge-ingest-test": KNOWLEDGE_INGEST_REVISION,
+                        "downgrade-to-knowledge-retrieval-test": KNOWLEDGE_RETRIEVAL_REVISION,
                     }.get(args.action, "base")
                     command.downgrade(config, target)
         print(f"Database migration {args.action} complete")

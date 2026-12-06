@@ -665,6 +665,8 @@ export interface components {
             profile: string;
             /** Similarity */
             similarity?: number | null;
+            /** Conflict Key */
+            conflict_key?: string | null;
         };
         /** CitationRequest */
         CitationRequest: {
@@ -900,6 +902,8 @@ export interface components {
             withdrawn_at: string | null;
             /** Withdrawn By */
             withdrawn_by: string | null;
+            current_version: components["schemas"]["KnowledgeVersionSummary"] | null;
+            latest_version: components["schemas"]["KnowledgeVersionSummary"] | null;
         };
         /** KnowledgeJob */
         KnowledgeJob: {
@@ -1015,6 +1019,31 @@ export interface components {
             withdrawn_at: string | null;
             /** Withdrawn By */
             withdrawn_by: string | null;
+            /** Ingest Job Id */
+            ingest_job_id: string | null;
+            /** Index Job Id */
+            index_job_id: string | null;
+            /** Semantic Index Ready */
+            semantic_index_ready: boolean | null;
+        };
+        /** KnowledgeVersionSummary */
+        KnowledgeVersionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version Number */
+            version_number: number;
+            /** Locale */
+            locale: string;
+            /**
+             * Processing State
+             * @enum {string}
+             */
+            processing_state: "pending" | "staged" | "failed";
+            /** Published At */
+            published_at: string | null;
         };
         /** LiveResponse */
         LiveResponse: {

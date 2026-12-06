@@ -1,5 +1,6 @@
 """Qualify the pinned model and exact retrieval in a disposable Compose project."""
 
+import argparse
 import hashlib
 import json
 import math
@@ -8,6 +9,7 @@ import re
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event, Thread
 from uuid import UUID, uuid4
 
 from knowledge_b_integration import CORPUS, StaffClient
@@ -19,6 +21,10 @@ from flowdesk.embedding import CONTRACT, FILES
 
 OFFLINE = "offline-sha256-unit-v1"
 PROFILE = "e5-small-onnx-fp32-43f7a60fb8229fc7fbc011d3"
+FROZEN_THRESHOLD = 0.802
+MODEL_LAUNCH_MIB = 2400
+BROWSER_LAUNCH_MIB = 4096
+RUNTIME_FLOOR_MIB = 1500
 REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 OVERLAY = ROOT / "infra/docker/semantic.yaml"
 MODELS = ROOT / ".artifacts" / "model-cache" / REVISION
@@ -59,6 +65,13 @@ class SemanticProject(Project):
         super().__init__(path / "experiments.jsonl")
         self.path = path
         self.env |= {"FLOWDESK_MODEL_DIR": str(MODELS), "FLOWDESK_SEMANTIC_EVIDENCE_DIR": str(path)}
+
+    def runtime_memory(self):
+        available = memory_mib()
+        require(
+            available >= RUNTIME_FLOOR_MIB, "host free memory fell below the model safety floor"
+        )
+        return available
 
     def compose(self, *args, timeout=90, allowed=(0,), input_text=None):
         return self.command(
@@ -633,7 +646,7 @@ print(json.dumps({'peak_rss_kib':max(rss),'cgroup_peak_bytes':int(
 """
         return json.loads(self.p.compose("exec", "-T", "embedding", "python", "-c", command))
 
-    def qualify(self):
+    def qualify(self, *, frozen_threshold=None):
         self.canary()
         self.admin = {
             "shop-a": StaffClient(self.p.base, self.p.fixture_password, "admin-a"),
@@ -646,25 +659,34 @@ print(json.dumps({'peak_rss_kib':max(rss),'cgroup_peak_bytes':int(
                 job, indexed = self.request_index(row)
                 self.event("C05", source=row["id"], job_id=job, receipt=indexed["terminal_receipt"])
         index_ms = round((time.monotonic() - start) * 1000)
-        calibration = self.execute([case for case in self.cases if case["split"] == "calibration"])
-        candidates = [i / 1000 for i in range(500, 1001)]
-
-        def candidate(gate):
-            values, _ = metrics(calibration, gate, "semantic")
-            return (
-                min(values["hit_at_5"] / 0.9, values["abstention"] / 0.85),
-                values["hit_at_5"] + values["abstention"],
-                gate,
+        calibration_record = {}
+        if frozen_threshold is None:
+            calibration = self.execute(
+                [case for case in self.cases if case["split"] == "calibration"]
             )
 
-        threshold = max(candidates, key=candidate)
+            def candidate(gate):
+                values, _ = metrics(calibration, gate, "semantic")
+                return (
+                    min(values["hit_at_5"] / 0.9, values["abstention"] / 0.85),
+                    values["hit_at_5"] + values["abstention"],
+                    gate,
+                )
+
+            threshold = max((i / 1000 for i in range(500, 1001)), key=candidate)
+            calibration_record = {
+                "calibration_metrics": metrics(calibration, threshold, "semantic")[0]
+            }
+        else:
+            threshold = frozen_threshold
+            calibration_record = {"calibration": "Reused the frozen CP03-C threshold"}
         self.p.path.joinpath("frozen-threshold.json").write_text(
             json.dumps(
                 {
                     "profile": PROFILE,
                     "threshold": threshold,
                     **self.snapshot,
-                    "calibration_metrics": metrics(calibration, threshold, "semantic")[0],
+                    **calibration_record,
                 },
                 indent=2,
             ),
@@ -712,17 +734,29 @@ print(json.dumps({'peak_rss_kib':max(rss),'cgroup_peak_bytes':int(
             json.dumps(summary, indent=2), encoding="utf-8"
         )
         if passed:
+            if frozen_threshold is not None:
+                require(
+                    len(heldout) == 40
+                    and semantic["hit_count_at_1"] == 30
+                    and semantic["hit_count_at_5"] == semantic["all_required_at_8"] == 32
+                    and semantic["abstained"] == 8
+                    and semantic["resolved"] == semantic["citations"] == 48,
+                    "CP03-C frozen held-out results changed",
+                )
             self.p.path.joinpath("semantic.json").write_text(json.dumps(summary), encoding="utf-8")
             self.activate()
             users, sample, seen = self.http_observation(heldout, results)
             self.profile_boundary(users["shop-a"])
             summary["memory"] = self.memory_evidence()
-            self.outage(users, sample)
             summary["http"] = seen
-            self.event("C20", **summary["memory"], **seen["retrieval_time"])
             self.p.path.joinpath("summary.json").write_text(
                 json.dumps(summary, indent=2), encoding="utf-8"
             )
+            if frozen_threshold is not None:
+                require(seen["conflicts"] == 4, "CP03-C conflict count changed on frozen replay")
+                browser_qualification(self.p, self)
+            self.outage(users, sample)
+            self.event("C20", **summary["memory"], **seen["retrieval_time"])
         report = (
             "# CP03-C semantic evaluation\n\n"
             f"- Profile `{PROFILE}` at threshold {threshold:.3f}.\n"
@@ -739,19 +773,88 @@ print(json.dumps({'peak_rss_kib':max(rss),'cgroup_peak_bytes':int(
         return passed
 
 
-def main():
-    require(
-        memory_mib() >= 2400, "at least 2400 MiB host RAM is required before model qualification"
+def browser_qualification(project, evaluation):
+    from knowledge_workspace_integration import KnowledgeBrowser
+
+    require(memory_mib() >= 1500, "host free memory fell below the browser qualification floor")
+    browser = KnowledgeBrowser(project, wait_for, require)
+    admin = evaluation.admin["shop-a"]
+    profile = "/orgs/shop-a/knowledge/profile"
+    admin.call("POST", profile, b'{"mode":"offline"}', JSON_HEADERS, expected=204)
+    blocker = browser.fixture(admin, "Blue Finch unindexed activation fixture", publish=True)
+    cases = {case["id"]: case for case in evaluation.cases}
+    browser_args = {"abstain": cases["q53"], "conflict": cases["q51"]}
+    browser.capture_active(admin, project.path / "screenshots")
+    result = browser.run_browser(
+        "semantic", captures=project.path / "screenshots", blocker=blocker, **browser_args
     )
-    evidence = ROOT / ".artifacts" / f"cp03c-semantic-{uuid4().hex[:12]}"
+    browser.verify_database(result, semantic=True)
+    project.model_container()
+    project.compose("stop", "embedding")
+    try:
+        browser.run_browser("outage", **browser_args)
+    finally:
+        project.compose("start", "embedding")
+    wait_for(
+        "browser provider recovery",
+        lambda: admin.call("GET", profile, expected=200)[0]["semantic_available"],
+        90,
+    )
+    browser.run_browser("recovery", **browser_args)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--browser", action="store_true", help="replay frozen CP03-C and run CP03-D"
+    )
+    parser.add_argument(
+        "--preflight-only",
+        action="store_true",
+        help="check memory without building or starting containers",
+    )
+    args = parser.parse_args()
+    launch_mib = BROWSER_LAUNCH_MIB if args.browser else MODEL_LAUNCH_MIB
+    available = memory_mib()
+    print(f"Host available: {available} MiB. Launch requirement: {launch_mib} MiB.", flush=True)
+    if available < launch_mib:
+        raise SystemExit(
+            f"Insufficient host memory for semantic qualification ({available} MiB available)."
+        )
+    if args.preflight_only:
+        return
+    checkpoint = "cp03d" if args.browser else "cp03c"
+    evidence = ROOT / ".artifacts" / f"{checkpoint}-semantic-{uuid4().hex[:12]}"
     evidence.mkdir()
     project = SemanticProject(evidence)
     print(f"Evidence directory: {evidence.name}", flush=True)
+    done = Event()
+    runtime = Event()
+    observations = {"qualifying_minimum_mib": None, "cleanup_minimum_mib": None}
+
+    def monitor():
+        while not done.is_set():
+            key = "qualifying_minimum_mib" if runtime.is_set() else "cleanup_minimum_mib"
+            value = memory_mib()
+            low = observations[key]
+            observations[key] = value if low is None else min(low, value)
+            done.wait(0.5)
+
+    observer = Thread(target=monitor, name="qualification-memory-observer")
+    sampling = False
     try:
         project.verify_safe_project()
         project.started_cleanup_scope = True
         project.compose("config", "--quiet")
         project.compose("build", timeout=1200)
+        wait_for(
+            f"{launch_mib} MiB free before starting the knowledge stack",
+            lambda: memory_mib() >= launch_mib,
+            30,
+        )
+        runtime.set()
+        observer.start()
+        sampling = True
         start = time.monotonic()
         project.compose("up", "--no-build", "--wait", "--wait-timeout", "130", timeout=160)
         project.log(
@@ -759,6 +862,7 @@ def main():
             duration_ms=round((time.monotonic() - start) * 1000),
             free_mib=memory_mib(),
         )
+        project.runtime_memory()
         project.compose(
             "run",
             "--rm",
@@ -772,12 +876,31 @@ def main():
             "--test-password-stdin",
             input_text=project.fixture_password + "\n",
         )
-        passed = Evaluation(project).qualify()
+        evaluation = Evaluation(project)
+        passed = evaluation.qualify(frozen_threshold=FROZEN_THRESHOLD if args.browser else None)
+        minimum = observations["qualifying_minimum_mib"]
+        require(
+            minimum is not None and minimum >= RUNTIME_FLOOR_MIB,
+            "host memory dipped below the model safety floor during qualification",
+        )
     except Exception:
         evidence.joinpath("semantic.json").unlink(missing_ok=True)
         raise
     finally:
-        project.cleanup()
+        runtime.clear()
+        try:
+            project.cleanup()
+        finally:
+            done.set()
+            if sampling:
+                observer.join()
+                project.log(
+                    kind="host_memory",
+                    launch_mib=launch_mib,
+                    runtime_floor_mib=RUNTIME_FLOOR_MIB,
+                    final_mib=memory_mib(),
+                    **observations,
+                )
     raise SystemExit(0 if passed else 1)
 
 

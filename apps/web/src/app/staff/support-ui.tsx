@@ -55,21 +55,24 @@ export function usePage<T>(path: string | null, filters: Record<string, string |
 export function useAction() {
   const inFlight = useRef(false);
   const mounted = useRef(false);
+  const generation = useRef(0);
   const [busy, setBusy] = useState(false);
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; generation.current++; inFlight.current = false; };
   }, []);
-  return { busy, run: async (operation: (current: () => boolean) => Promise<void>) => {
+  const run = useCallback(async (operation: (current: () => boolean) => Promise<void>) => {
     if (inFlight.current) return;
+    const started = generation.current;
+    const current = () => mounted.current && generation.current === started;
     inFlight.current = true;
     setBusy(true);
-    try { await operation(() => mounted.current); }
+    try { await operation(current); }
     finally {
-      inFlight.current = false;
-      if (mounted.current) setBusy(false);
+      if (current()) { inFlight.current = false; setBusy(false); }
     }
-  } };
+  }, []);
+  return { busy, run };
 }
 
 const glyphs = {
@@ -77,6 +80,7 @@ const glyphs = {
   customers: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-6-8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm5-4a4 4 0 0 1 0 8",
   orders: "M3 7l9-4 9 4v10l-9 4-9-4zm0 0l9 4 9-4m-9 4v10M7 5l9 4",
   team: "M12 22c4-2 8-5 8-10V5l-8-3-8 3v7c0 5 4 8 8 10zm-3-10l2 2 4-5",
+  knowledge: "M12 6c-3-3-6-3-10-2v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2zm0 0v15",
   status: "M2 12h5l3-7 4 13 3-6h5",
   plus: "M12 5v14M5 12h14",
   refresh: "M20 11a8 8 0 1 0-2 6m2-12v6h-6",
@@ -133,11 +137,11 @@ export function Pager({ paging }: { paging: { page: number; pending: boolean; da
 
 export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     const opener = document.activeElement;
     element?.showModal();
-    return () => { element?.close(); if (opener instanceof HTMLElement) opener.focus(); };
+    return () => { element?.close(); if (opener instanceof HTMLElement && opener.isConnected) opener.focus(); };
   }, []);
   return <dialog ref={ref} className="fd-dialog" aria-labelledby="dialog-title" onCancel={event => {
     event.preventDefault(); close();

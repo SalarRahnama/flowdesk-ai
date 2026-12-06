@@ -8,10 +8,12 @@ import { RequestError, errorText, orgPath, record, request, sessionResponse, wor
 import { Brand, Empty, Icon, Loading, Notice, ReadProblem, Scope, useAction, useRead } from "./support-ui";
 import { Inbox } from "./support-inbox";
 import { Directory } from "./support-directory";
+import { KnowledgeWorkspace, knowledgeRoute } from "./knowledge-workspace";
+import "../knowledge.css";
 
 type Identity = { session: Schema<"StaffSession">; items: Schema<"Organization">[] };
-const sections = ["inbox", "customers", "orders", "team"] as const;
-const titles = { inbox: "Inbox", customers: "Customers", orders: "Orders", team: "Team" };
+const sections = ["inbox", "customers", "orders", "team", "knowledge"] as const;
+const titles = { inbox: "Inbox", customers: "Customers", orders: "Orders", team: "Team", knowledge: "Knowledge" };
 const orgSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const inbox = (slug: string) => `/staff/${encodeURIComponent(slug)}/inbox`;
@@ -102,8 +104,9 @@ export function StaffWorkspace() {
   const [, , routeOrg, routeSection, routeId, ...rest] = path.split("/");
   const slug = routeOrg || search.get("org") || "";
   const section = sections.find(item => item === (routeSection || "inbox"));
-  const valid = (!slug || (slug.length <= 63 && orgSlug.test(slug))) && !!section && !rest.length &&
-    (!routeId || (uuid.test(routeId) && section !== "team"));
+  const knowledge = section === "knowledge" ? knowledgeRoute([routeId, ...rest].filter(Boolean)) : null;
+  const valid = (!slug || (slug.length <= 63 && orgSlug.test(slug))) && !!section && (section === "knowledge"
+    ? !!knowledge : !rest.length && (!routeId || (uuid.test(routeId) && section !== "team")));
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [checking, setChecking] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -229,12 +232,14 @@ export function StaffWorkspace() {
   </AuthSurface>;
   if (departing === slug) return <AuthSurface><h1>Staff workspace</h1><Loading text="Switching organizations…" /></AuthSurface>;
   const staff = identity.session;
-  return <Organization key={`${staff.user_id}:${slug}`} slug={slug} section={section} id={routeId}
+  return <Organization key={`${scopeEpoch.current}:${staff.user_id}:${slug}`} slug={slug} section={section} id={routeId}
+    knowledge={knowledge}
     csrf={staff.csrf_token} email={staff.email} expire={expire} picker={picker} logout={logout} />;
 }
 
-function Organization({ slug, section, id, csrf, email, expire, picker, logout }: {
+function Organization({ slug, section, id, knowledge, csrf, email, expire, picker, logout }: {
   slug: string; section: typeof sections[number]; id?: string; csrf: string; email: string;
+  knowledge: ReturnType<typeof knowledgeRoute>;
   expire: () => void; picker: React.ReactNode; logout: React.ReactNode;
 }) {
   const info = useRead<Workspace>(orgPath(slug), workspaceResponse);
@@ -252,12 +257,16 @@ function Organization({ slug, section, id, csrf, email, expire, picker, logout }
     });
     return () => controller.abort();
   }, [available, csrf, expire]);
-  const nav = org ? sections.filter(item => item === "team" ? org.capabilities.includes("members:read") :
-    org.support_capabilities.includes(({ inbox: "tickets:read", customers: "customers:read", orders: "orders:read" } as const)[item])) : [];
+  const admin = org?.role === "administrator";
+  const nav = org ? sections.filter(item => {
+    if (item === "team") return org.capabilities.includes("members:read");
+    if (item === "knowledge") return admin || org.support_capabilities.includes("tickets:read");
+    return org.support_capabilities.includes(({ inbox: "tickets:read", customers: "customers:read", orders: "orders:read" } as const)[item]);
+  }) : [];
   return <div className="fd-workspace fd-private">
     <a className="fd-skip" href="#staff-content">Skip to workspace</a>
     <aside className="fd-sidebar"><Link href="/staff" aria-label="FlowDesk workspace selection"><Brand /></Link>
-      <nav aria-label="Workspace">{nav.map(item => <Link key={item} href={`/staff/${slug}/${item}`} aria-current={section === item ? "page" : undefined}>
+      <nav aria-label="Workspace">{nav.map(item => <Link key={item} href={`/staff/${slug}/${item}${item === "knowledge" && !admin ? "/retrieval" : ""}`} aria-current={section === item ? "page" : undefined}>
         <Icon name={item} />{titles[item]}</Link>)}</nav>
       <Link className="fd-system" href="/system/status"><Icon name="status" /> System status</Link>
     </aside>
@@ -273,7 +282,9 @@ function Organization({ slug, section, id, csrf, email, expire, picker, logout }
         {info.data && !org && <Notice>The requested workspace could not be verified.</Notice>}
         {org && <Scope.Provider value={{ org, csrf, expire, refreshScope: info.refresh }}>
           {!nav.includes(section) ? <Empty title="Access unavailable">Your organization membership does not allow this view.</Empty> :
-            section === "inbox" ? <Inbox ticketId={id} /> : <Directory key={section} section={section} id={id} />}
+            section === "knowledge" && knowledge ? <KnowledgeWorkspace key={knowledge.key} view={knowledge} /> :
+            section === "inbox" ? <Inbox ticketId={id} /> :
+            section !== "knowledge" && <Directory key={section} section={section} id={id} />}
         </Scope.Provider>}
       </main>
     </div>
