@@ -13,11 +13,16 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from knowledge_b_integration import KnowledgeB
+from knowledge_integration import KnowledgeExperiments
+from knowledge_workspace_integration import KnowledgeBrowser
+from retrieval_integration import RetrievalSmoke
+
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "infra/docker/compose.yaml"
 CP01_BASELINE = "39decbd6d4ddb64163e06cbf424de003f91a585c"
 RECOVERY_SECONDS = 180
-SERVICES = {"api", "web", "worker", "db", "redis", "bootstrap", "migrate"}
+SERVICES = {"api", "web", "worker", "db", "redis", "bootstrap", "migrate", "parser"}
 
 
 class SmokeError(RuntimeError):
@@ -59,7 +64,7 @@ def http(base, path):
 class Project:
     def __init__(self, evidence):
         self.name = f"flowdesk-cp01-{uuid4().hex[:12]}"
-        self.secrets = [secrets.token_hex(32) for _ in range(4)]
+        self.secrets = [secrets.token_hex(32) for _ in range(6)]
         self.fixture_password = secrets.token_urlsafe(27)
         self.secrets.append(self.fixture_password)
         self.env = os.environ | {
@@ -67,8 +72,19 @@ class Project:
             "FLOWDESK_DATABASE_PASSWORD": self.secrets[1],
             "FLOWDESK_MIGRATION_PASSWORD": self.secrets[2],
             "FLOWDESK_CSRF_KEY": self.secrets[3],
+            "FLOWDESK_WORKER_PASSWORD": self.secrets[4],
+            "FLOWDESK_SCHEDULER_PASSWORD": self.secrets[5],
             "FLOWDESK_AUTH_MODE": "test",
             "FLOWDESK_LOGIN_WINDOW_SECONDS": "3",
+            "FLOWDESK_KNOWLEDGE_FILE_BYTES": "10485760",
+            "FLOWDESK_KNOWLEDGE_ACTIVE": "4",
+            "FLOWDESK_KNOWLEDGE_PENDING": "4",
+            "FLOWDESK_KNOWLEDGE_VERSIONS": "64",
+            "FLOWDESK_KNOWLEDGE_STORAGE": "67108864",
+            "FLOWDESK_KNOWLEDGE_ATTEMPTS": "3",
+            "FLOWDESK_KNOWLEDGE_DEADLINE": "300",
+            "FLOWDESK_KNOWLEDGE_WORKER_THREADS": "2",
+            "FLOWDESK_KNOWLEDGE_PARSE_CHARS": "1000000",
         }
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -722,6 +738,19 @@ class Project:
         snapshot = (*run, "-c", (ROOT / "scripts/intake_upgrade.py").read_text(encoding="utf-8"))
         db = self.check_ownership("db")["Id"]
         before = json.loads(self.compose(*snapshot, "qualified"))
+        self.compose(*migration, "downgrade-to-qualified-support-test")
+        require(
+            before == json.loads(self.compose(*snapshot, "cp02e")),
+            "Knowledge rollback changed CP02 rows",
+        )
+        self.compose(*migration, "upgrade")
+        require(
+            before == json.loads(self.compose(*snapshot, "qualified")),
+            "Knowledge upgrade changed CP02 rows",
+        )
+        self.log(
+            kind="cp03a_populated_upgrade", preserved_rows=before["counts"], database_unchanged=True
+        )
         self.compose(*migration, "downgrade-to-intake-test")
         require(
             before == json.loads(self.compose(*snapshot, "intake")), "CP02-C rollback changed rows"
@@ -734,6 +763,80 @@ class Project:
             )
         require(self.check_ownership("db")["Id"] == db, "CP02-E upgrade replaced the database")
         self.log(kind="cp02e_populated_upgrade", preserved_rows=before["counts"], repeated=True)
+
+        probe = KnowledgeExperiments(self, wait_for, require)
+        self.compose(*migration, "downgrade-to-knowledge-txt-test")
+        previous = probe.simple_accept("shop-a", uuid4())
+        probe.completed(previous["job_id"])
+        snapshot_string = """SELECT concat_ws('|',
+            (SELECT md5(string_agg(to_jsonb(d)::text,',' ORDER BY d.id))
+              FROM (SELECT id,org_id,title,policy_scope,state,created_at,updated_at
+                    FROM flowdesk_knowledge.knowledge_documents) AS d),
+            (SELECT md5(string_agg(to_jsonb(v)::text,',' ORDER BY v.id))
+              FROM (SELECT id,org_id,document_id,version_number,mime_type,source_checksum,blob_key,
+                           source_bytes,locale,effective_from,effective_until,parser_revision,
+                           processing_state,publication_state,embedding_profile,created_at,processed_at
+                    FROM flowdesk_knowledge.knowledge_document_versions) AS v),
+            (SELECT md5(string_agg(to_jsonb(c)::text,',' ORDER BY c.ordinal))
+              FROM (SELECT id,org_id,version_id,ordinal,source_start,source_end,source_heading,
+                           content,checksum,embedding,parser_revision,embedding_profile
+                    FROM flowdesk_knowledge.knowledge_chunks) AS c),
+            (SELECT md5(string_agg(to_jsonb(j)::text,',' ORDER BY j.id))
+              FROM (SELECT id,org_id,version_id,kind,payload_version,operation_key,state,phase,
+                           due_at,lease_until,terminal_receipt,generation,created_at,updated_at
+                    FROM flowdesk_knowledge.durable_jobs) AS j));"""
+        prior = probe.sql(snapshot_string)
+        require(
+            len(prior.split("|")) == 4, "Expected all four populated historical knowledge entities"
+        )
+        self.observe("cp03a_revision_incompatible", ready=False, database="unavailable")
+        self.compose(*migration, "upgrade-knowledge-ingest-test")
+        require(probe.sql(snapshot_string) == prior, "CP03-B migration changed CP03-A rows")
+        modern = json.loads(self.compose(*run, "-c", probe.probe, "modern"))
+        result = probe.reaches(
+            modern["job_id"], lambda row: row["state"] == "complete", "CP03-B modern fixture"
+        )
+        modern_snapshot = """SELECT concat_ws('|',
+          (SELECT md5(string_agg((to_jsonb(d)-'conflict_key')::text,',' ORDER BY d.id))
+           FROM flowdesk_knowledge.knowledge_documents d),
+          (SELECT md5(string_agg(to_jsonb(v)::text,',' ORDER BY v.id))
+           FROM flowdesk_knowledge.knowledge_document_versions v),
+          (SELECT md5(string_agg(to_jsonb(c)::text,',' ORDER BY c.id))
+           FROM flowdesk_knowledge.knowledge_chunks c),
+          (SELECT md5(string_agg((to_jsonb(j)-'target_profile')::text,',' ORDER BY j.id))
+           FROM flowdesk_knowledge.durable_jobs j));"""
+        captured = probe.sql(modern_snapshot)
+        require(
+            result["chunk_count"] > 0 and result["terminal_receipt"], "historical receipt missing"
+        )
+        self.observe("cp03b_revision_incompatible", ready=False, database="unavailable")
+        for _ in range(2):
+            self.compose(*migration, "upgrade")
+            require(
+                probe.sql(modern_snapshot) == captured, "CP03-C migration changed knowledge rows"
+            )
+        require(
+            before == json.loads(self.compose(*snapshot, "qualified")), "CP03-C changed CP02 rows"
+        )
+        require(self.check_ownership("db")["Id"] == db, "CP03-C upgrade replaced PostgreSQL")
+        self.observe("cp03d_revision_restored_from_cp03b", ready=True)
+        self.log(
+            kind="cp03c_populated_upgrade",
+            knowledge_entities=4,
+            cp02_entities=12,
+            legacy_job=previous["job_id"],
+            modern_job=modern["job_id"],
+            repeated=True,
+            unchanged=True,
+        )
+        candidate = probe.sql(modern_snapshot)
+        self.compose(*migration, "downgrade-to-knowledge-retrieval-test")
+        require(probe.sql(modern_snapshot) == candidate, "CP03-D projection rollback changed rows")
+        self.observe("cp03c_revision_incompatible", ready=False, database="unavailable")
+        self.compose(*migration, "upgrade")
+        require(probe.sql(modern_snapshot) == candidate, "CP03-D projection upgrade changed rows")
+        self.observe("cp03d_revision_restored", ready=True)
+        self.log(kind="cp03d_populated_upgrade", document_rows_unchanged=True)
 
     def workspace(self):
         run = ("run", "--rm", "--no-deps", "-T", "migrate", "python")
@@ -826,7 +929,7 @@ class Project:
                 )
             else:
                 require(not bindings, f"{service} exposed a host port")
-            if service in {"api", "worker", "web"}:
+            if service in {"api", "worker", "web", "parser"}:
                 require(
                     info["Config"]["User"] not in {"", "0", "root"},
                     "unexpected root runtime",
@@ -876,6 +979,36 @@ class Project:
         self.business()
         self.qualify_populated_upgrade()
         self.workspace()
+        KnowledgeExperiments(self, wait_for, require).run()
+        KnowledgeB(self, wait_for, require).run()
+        RetrievalSmoke(self, wait_for, require).run()
+        KnowledgeBrowser(self, wait_for, require).offline()
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.migrate",
+            "downgrade-to-knowledge-ingest-test",
+            allowed=(1,),
+        )
+        self.log(kind="retrieval_populated_downgrade", rejected=True)
+        self.compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "migrate",
+            "python",
+            "-m",
+            "flowdesk.migrate",
+            "downgrade-to-qualified-support-test",
+            allowed=(1,),
+        )
+        self.log(kind="knowledge_populated_downgrade", rejected=True)
 
 
 def main():
@@ -891,7 +1024,7 @@ def main():
     failed = False
     try:
         project.run(rebuild=not args.cached_build)
-    except (SmokeError, OSError, subprocess.SubprocessError, ValueError) as exc:
+    except (SmokeError, OSError, subprocess.SubprocessError, ValueError, AssertionError) as exc:
         failed = True
         project.log(kind="error", error=str(exc))
         if project.started_cleanup_scope:

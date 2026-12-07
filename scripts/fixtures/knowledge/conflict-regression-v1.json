@@ -1,0 +1,26 @@
+{
+  "revision": "conflict-v1",
+  "description": "Labeled cases over the authorized, currently applicable ranker input. Scores are synthetic; lifecycle and locale filtering are tested separately against PostgreSQL.",
+  "cases": [
+    {"id":"pickup-period","expect":"conflict","ranked":[[1,0.90,"pickup"],[2,0.89,"pickup"]]},
+    {"id":"pickup-paraphrase","expect":"conflict","ranked":[[2,0.91,"pickup"],[1,0.86,"pickup"]]},
+    {"id":"refund-window","expect":"conflict","ranked":[[1,0.93,"refund"],[2,0.83,"refund"],[3,0.82,null]]},
+    {"id":"shipping-fee","expect":"conflict","ranked":[[1,0.9,"fees"],[3,0.88,null],[2,0.84,"fees"]]},
+    {"id":"replacement-mismatch","expect":"conflict","ranked":[[1,0.85,"replacement"],[1,0.84,"replacement"],[2,0.83,"replacement"]]},
+    {"id":"unmarked-consistent-overlap","expect":"evidence","ranked":[[1,0.9,null],[2,0.88,null]]},
+    {"id":"grouped-consistent-overlap","expect":"conflict","genuine_conflict":false,"ranked":[[1,0.9,"fee-review"],[2,0.88,"fee-review"]]},
+    {"id":"different-locales","expect":"evidence","ranked":[[1,0.9,"pickup"]]},
+    {"id":"different-effective-intervals","expect":"evidence","ranked":[[1,0.9,"returns"]]},
+    {"id":"distinct-exceptions","expect":"evidence","ranked":[[1,0.91,"returns"],[2,0.9,"defective"]]},
+    {"id":"tracking-incidental-pickup","expect":"evidence","ranked":[[1,0.91,null],[2,0.85,"pickup"],[3,0.83,"pickup"]]},
+    {"id":"tracking-incidental-below-threshold","expect":"evidence","ranked":[[1,0.9,null],[2,0.82,"pickup"],[3,0.79,"pickup"]]},
+    {"id":"unrelated-groups","expect":"evidence","ranked":[[1,0.92,"refund"],[2,0.89,"pickup"],[3,0.88,"pickup"]]},
+    {"id":"withdrawn-peer-excluded","expect":"evidence","ranked":[[1,0.9,"shipping"]]},
+    {"id":"superseded-peer-excluded","expect":"evidence","ranked":[[1,0.91,"returns"]]},
+    {"id":"same-document-units","expect":"evidence","ranked":[[1,0.91,"pickup"],[1,0.85,"pickup"]]},
+    {"id":"below-threshold-peer","expect":"evidence","ranked":[[1,0.91,"pickup"],[2,0.8,"pickup"]]},
+    {"id":"limit-one","expect":"evidence","limit":1,"ranked":[[1,0.91,"pickup"],[2,0.9,"pickup"]]},
+    {"id":"pair-exceeds-budget","expect":"evidence","budget":40,"ranked":[[1,0.91,"pickup"],[2,0.9,"pickup"]]},
+    {"id":"every-passage-exceeds-budget","expect":"budget_exhausted","budget":32,"ranked":[[1,0.91,"pickup"],[2,0.9,"pickup"]]}
+  ]
+}

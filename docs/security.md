@@ -23,6 +23,18 @@ Generate opaque session tokens with at least 256 bits of CSPRNG entropy. Store o
 
 The route slug selects an organization. Identity bootstrap verifies the session, enabled user, active membership and enabled org on each request before the API binds the tenant. A switch updates the URL and discards tenant-keyed UI data. Session and client state carry no cached grant used for authorization. Membership revocation blocks the next scoped request. Role changes increment the permission revision and invalidate stale approvals. Sensitive local transactions serialize with these changes at the effect boundary. See [database role model](database.md#keys-tenant-isolation-and-lifecycle).
 
+## Knowledge uploads
+
+The staff knowledge routes use the persisted session, active organization membership and administrator role. Upload, publish and withdraw verify exact Origin and a session-bound CSRF token. The PostgreSQL effect boundary rechecks administrator authority after waiting on the same tenant lock used by membership changes. The HTTP login has no direct grants on knowledge tables or source-key access through the read functions.
+
+The API writes privately to the source volume. The worker verifies checksums through a read-only mount and sends just the authorized source to one supervised parser. The parser runs as a separate user in a network-isolated container without database or Redis credentials and without a source-volume mount. Only the worker and parser share the local socket. Resource limits, supported-format checks and a deny policy for known active PDF features reduce exposure. Stored content remains untrusted source data. [CP03-B controls](checkpoints/CP03-B.md#parser-isolation)
+
+## Published policy evidence
+
+Administrators and active support members with support access can retrieve and revalidate eligible published evidence. The final database boundary checks session, organization, profile, publication, scope, locale and effective time under the organization lock. Citations are checked again before release. The optional embedding process sends no application data outside its disconnected container. [Retrieval and citation controls](checkpoints/CP03-C.md#persistence-activation-and-retrieval)
+
+The browser can receive data that was authorized at the database serialization point before a later permission or publication change. Revalidate each citation before using it as current evidence. [CP03-E qualification](checkpoints/CP03-E.md)
+
 ## Customer identity and disclosure
 
 1. **Unverified intake.** Public input is a claim even when email and order number match an existing record. Return a generic submission result with no bearer access. Do not expose ticket contents, account existence, private status, contact details or a challenge destination. Staff can triage inside their own authorized workspace.

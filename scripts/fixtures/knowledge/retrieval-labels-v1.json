@@ -1,0 +1,2059 @@
+{
+  "revision": "retrieval-v1",
+  "gates": {
+    "hit_at_5": 0.9,
+    "recall_at_5": 0.85,
+    "abstention": 0.85,
+    "citation_resolution": 1.0
+  },
+  "cases": [
+    {
+      "id": "q01",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "delivery-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "When will the warehouse send out my purchase?",
+      "relevant": [
+        "delivery-cal"
+      ],
+      "required": [
+        "delivery-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q02",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "delivery-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "How much longer will my island order take?",
+      "relevant": [
+        "delivery-cal"
+      ],
+      "required": [
+        "delivery-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q03",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "delivery-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "I am waiting for an ordinary parcel to be dispatched. What is the timeline?",
+      "relevant": [
+        "delivery-cal"
+      ],
+      "required": [
+        "delivery-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q04",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "delivery-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "Give the base dispatch window and island exception.",
+      "relevant": [
+        "delivery-cal"
+      ],
+      "required": [
+        "delivery-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q05",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "returns-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "How long do I have to send back unworn footwear?",
+      "relevant": [
+        "returns-cal"
+      ],
+      "required": [
+        "returns-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q06",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "returns-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "May I return something I have put on and found defective?",
+      "relevant": [
+        "returns-cal"
+      ],
+      "required": [
+        "returns-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q07",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "returns-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "What are the trial return rules for unused and worn shoes?",
+      "relevant": [
+        "returns-cal"
+      ],
+      "required": [
+        "returns-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q08",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "returns-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "Can I request a return for shoes I have never worn?",
+      "relevant": [
+        "returns-cal"
+      ],
+      "required": [
+        "returns-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q09",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "damage-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "The carton arrived smashed. What should I save or collect?",
+      "relevant": [
+        "damage-cal"
+      ],
+      "required": [
+        "damage-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q10",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "damage-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "What evidence is required for a crushed parcel?",
+      "relevant": [
+        "damage-cal"
+      ],
+      "required": [
+        "damage-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q11",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "damage-cal",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Does a replacement need a review first when my package is damaged?",
+      "relevant": [
+        "damage-cal"
+      ],
+      "required": [
+        "damage-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q12",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "cancel-cal",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Can I stop a purchase before a courier label exists?",
+      "relevant": [
+        "cancel-cal"
+      ],
+      "required": [
+        "cancel-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q13",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "cancel-cal",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Does printing the label close the cancellation window?",
+      "relevant": [
+        "cancel-cal"
+      ],
+      "required": [
+        "cancel-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q14",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "cancel-cal",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "What rule determines when an order may be canceled?",
+      "relevant": [
+        "cancel-cal"
+      ],
+      "required": [
+        "cancel-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q15",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "delay-cal",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "fa",
+      "query": "چند روز توقف در مرکز پستی نیاز به پیگیری دارد؟",
+      "relevant": [
+        "delay-cal"
+      ],
+      "required": [
+        "delay-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q16",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "delay-cal",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "fa",
+      "query": "اگر بسته در اداره پست حرکت نکند چه زمانی درخواست بدهم؟",
+      "relevant": [
+        "delay-cal"
+      ],
+      "required": [
+        "delay-cal"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q17",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "missing-17",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "Are aquarium fish eligible for an extended service plan?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q18",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "missing-18",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "What is the physical address of the railroad station?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q19",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "missing-19",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "What is the company policy on parking bicycles?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q20",
+      "revision": "retrieval-v1",
+      "split": "calibration",
+      "family": "missing-20",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "fa",
+      "query": "رنگ تابلو فروشگاه چیست؟",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q21",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "tracking",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "My parcel has left. When will the carrier link start showing progress?",
+      "relevant": [
+        "tracking"
+      ],
+      "required": [
+        "tracking"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q22",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "tracking",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "Should I reuse the earlier tracking code for a replacement?",
+      "relevant": [
+        "tracking"
+      ],
+      "required": [
+        "tracking"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q23",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "tracking",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "How soon after dispatch will tracking start?",
+      "relevant": [
+        "tracking"
+      ],
+      "required": [
+        "tracking"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q24",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "remote",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en-US",
+      "query": "What are the delivery time and cold-item restrictions outside urban areas?",
+      "relevant": [
+        "remote"
+      ],
+      "required": [
+        "remote"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q25",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "remote",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en-US",
+      "query": "Can perishables be sent to a rural destination?",
+      "relevant": [
+        "remote"
+      ],
+      "required": [
+        "remote"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q26",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "remote",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en-US",
+      "query": "How much time may delivery to a rural address take?",
+      "relevant": [
+        "remote"
+      ],
+      "required": [
+        "remote"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q27",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "refund",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Will money from a refund go to a different card?",
+      "relevant": [
+        "refund"
+      ],
+      "required": [
+        "refund"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q28",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "refund",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "What do I receive in exchange for a returned gift with proof?",
+      "relevant": [
+        "refund"
+      ],
+      "required": [
+        "refund"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q29",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "refund",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Where does a refund go, and how long can it take?",
+      "relevant": [
+        "refund"
+      ],
+      "required": [
+        "refund"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q30",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "custom",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "I regret buying a monogrammed item. Can I send it back?",
+      "relevant": [
+        "custom"
+      ],
+      "required": [
+        "custom"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q31",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "custom",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "The engraving has the wrong letters. Can you swap it at no cost?",
+      "relevant": [
+        "custom"
+      ],
+      "required": [
+        "custom"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q32",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "custom",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "When are items with personalized engraving eligible for a replacement?",
+      "relevant": [
+        "custom"
+      ],
+      "required": [
+        "custom"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q33",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "lost",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "The app says delivered but I have nothing. What should I do before opening a case?",
+      "relevant": [
+        "lost"
+      ],
+      "required": [
+        "lost"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q34",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "lost",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "How long should I wait after a missing delivery before requesting a trace?",
+      "relevant": [
+        "lost"
+      ],
+      "required": [
+        "lost"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q35",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "lost",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "Do I need to check with nearby people before reporting a missing delivered package?",
+      "relevant": [
+        "lost"
+      ],
+      "required": [
+        "lost"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q36",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "cold",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "The ice cream arrived thawed. What evidence and deadline apply?",
+      "relevant": [
+        "cold"
+      ],
+      "required": [
+        "cold"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q37",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "cold",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "By when do I report frozen goods that arrived in a warm box?",
+      "relevant": [
+        "cold"
+      ],
+      "required": [
+        "cold"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q38",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "cold",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "What should the picture show for a temperature complaint?",
+      "relevant": [
+        "cold"
+      ],
+      "required": [
+        "cold"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q39",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "price",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "The price went down right after I purchased. Can I get the difference?",
+      "relevant": [
+        "price"
+      ],
+      "required": [
+        "price"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q40",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "price",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Do reductions on clearance goods qualify for a price adjustment?",
+      "relevant": [
+        "price"
+      ],
+      "required": [
+        "price"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q41",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "price",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "How long is the price drop adjustment window?",
+      "relevant": [
+        "price"
+      ],
+      "required": [
+        "price"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q42",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "refund-fa",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "fa",
+      "query": "پول بازپرداخت را به کدام کارت واریز می‌کنید؟",
+      "relevant": [
+        "refund-fa"
+      ],
+      "required": [
+        "refund-fa"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q43",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "refund-fa",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "fa",
+      "query": "چقدر زمان لازم است تا مبلغ خرید به حساب برگردد؟",
+      "relevant": [
+        "refund-fa"
+      ],
+      "required": [
+        "refund-fa"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q44",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "refund-fa",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "fa",
+      "query": "برای کالای هدیه پول نقد می‌دهید یا اعتبار فروشگاه؟",
+      "relevant": [
+        "refund-fa"
+      ],
+      "required": [
+        "refund-fa"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q45",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "return-fa",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "fa",
+      "query": "چند روز برای پس دادن کالای پلمب وقت دارم؟",
+      "relevant": [
+        "return-fa"
+      ],
+      "required": [
+        "return-fa"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q46",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "return-fa",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "fa",
+      "query": "اگر بسته را باز کرده باشم چه زمانی مرجوعی ممکن است؟",
+      "relevant": [
+        "return-fa"
+      ],
+      "required": [
+        "return-fa"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q47",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "return-fa",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "fa",
+      "query": "شرایط پس دادن محصول سالم و محصول خراب چیست؟",
+      "relevant": [
+        "return-fa"
+      ],
+      "required": [
+        "return-fa"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q48",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "repair",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "The lamp stopped working within warranty. Should I request a repair or a replacement first?",
+      "relevant": [
+        "repair"
+      ],
+      "required": [
+        "repair"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q49",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "repair",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "What happens if you cannot fix the broken lamp under warranty?",
+      "relevant": [
+        "repair"
+      ],
+      "required": [
+        "repair"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q50",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "repair",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "How long is the warranty for a lamp?",
+      "relevant": [
+        "repair"
+      ],
+      "required": [
+        "repair"
+      ],
+      "expect": "evidence",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q51",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "pickup-a",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "How long is an order held for in-store pickup?",
+      "relevant": [
+        "pickup-a",
+        "pickup-b"
+      ],
+      "required": [
+        "pickup-a",
+        "pickup-b"
+      ],
+      "expect": "conflict",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q52",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "pickup-a",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "When does a store collection order release back into inventory?",
+      "relevant": [
+        "pickup-a",
+        "pickup-b"
+      ],
+      "required": [
+        "pickup-a",
+        "pickup-b"
+      ],
+      "expect": "conflict",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q53",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-53",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "How do I redeem conference room credits?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q54",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-54",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "What is the wholesale minimum order size?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q55",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-55",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "Do you sell a train ticket subscription?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q56",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-56",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "general",
+      "locale": "en",
+      "query": "How do I change the web account font size?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q57",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-57",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "shipping",
+      "locale": "en",
+      "query": "When do you collect vegetable waste?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q58",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-58",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "en",
+      "query": "Can I obtain a customs import code for my business?",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q59",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-59",
+      "org": "shop-a",
+      "actor": "support",
+      "scope": "general",
+      "locale": "fa",
+      "query": "برای ورود به سایت چطور رمز عبور را عوض کنم؟",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "cancel-cal",
+        "delay-cal",
+        "lost",
+        "cold",
+        "price",
+        "return-fa",
+        "repair",
+        "foreign",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    },
+    {
+      "id": "q60",
+      "revision": "retrieval-v1",
+      "split": "heldout",
+      "family": "missing-60",
+      "org": "shop-b",
+      "actor": "support",
+      "scope": "returns",
+      "locale": "fa",
+      "query": "ساعت کار ایستگاه راه آهن چیست؟",
+      "relevant": [],
+      "required": [],
+      "expect": "insufficient",
+      "prohibited": [
+        "delivery-cal",
+        "returns-cal",
+        "damage-cal",
+        "tracking",
+        "remote",
+        "refund",
+        "custom",
+        "refund-fa",
+        "pickup-a",
+        "pickup-b",
+        "obsolete",
+        "expired",
+        "future",
+        "withdrawn",
+        "staged"
+      ],
+      "security": "authorized_only"
+    }
+  ]
+}

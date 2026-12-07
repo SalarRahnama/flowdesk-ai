@@ -12,7 +12,10 @@ from pydantic import BaseModel, ValidationError
 from redis.asyncio import Redis
 from starlette.concurrency import run_in_threadpool
 
+from .knowledge_api import router as knowledge_router
+from .knowledge_limits import UploadLimits
 from .migrate import REVISION
+from .retrieval_api import router as retrieval_router
 from .settings import Settings
 from .staff_api import install_staff
 from .staff_db import runtime_pool
@@ -122,6 +125,8 @@ def create_app(
         app.state.staff = staff_config
         app.state.redis = client
         app.state.namespace = config.queue_namespace
+        app.state.knowledge_limits = UploadLimits.from_env()
+        app.state.knowledge_uploads = {}
         app.state.password_slots = asyncio.Semaphore(4)
         app.state.dummy_verifier = await run_in_threadpool(
             PASSWORDS.hash, secrets.token_urlsafe(32)
@@ -141,6 +146,8 @@ def create_app(
     install_staff(app)
     app.include_router(public_router)
     app.include_router(support_router)
+    app.include_router(knowledge_router)
+    app.include_router(retrieval_router)
 
     @app.get("/health/live", operation_id="healthLive")
     async def live(response: Response) -> LiveResponse:

@@ -40,7 +40,8 @@ with owner_engine().begin() as conn:
         rows = (
             conn.execute(
                 text(
-                    f"SELECT (to_jsonb(t) - 'intake_enabled' - 'support_enabled')::text "
+                    f"SELECT (to_jsonb(t) - 'intake_enabled' - 'support_enabled' "
+                    f"- 'knowledge_profile')::text "
                     f"FROM flowdesk_identity_data.{table} AS t ORDER BY 1"
                 )
             )
@@ -49,6 +50,14 @@ with owner_engine().begin() as conn:
         )
         counts[table] = len(rows)
         identities.append(rows)
+    if action == "compare":
+        assert (
+            conn.scalar(
+                text("""SELECT count(*) FROM flowdesk_identity_data.organizations
+            WHERE knowledge_profile<>'offline-sha256-unit-v1'""")
+            )
+            == 0
+        )
     assert counts == {"organizations": 2, "users": 7, "organization_memberships": 8, "sessions": 1}
     fingerprint = hashlib.sha256(json.dumps(identities).encode()).hexdigest()
     print(json.dumps({"counts": counts, "snapshot": fingerprint}, sort_keys=True))

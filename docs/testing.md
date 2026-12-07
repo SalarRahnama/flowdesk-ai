@@ -15,6 +15,12 @@ Use fast unit tests for business rules, permission checks, schema validation and
 | CP08 | Full regression, WCAG-oriented keyboard and assistive smoke, performance budgets, ASVS control review, deployment and backup/restore drills. |
 | CP09 | Fresh-checkout reproduction of release commands, scenario trace, checks and demo evidence. |
 
+[CP03-B](checkpoints/CP03-B.md#local-verification) runs B01–B18 through the existing Compose smoke entry point. [CP03-C](checkpoints/CP03-C.md#reproduction) adds real PostgreSQL retrieval and citation checks to that same model-free path. The optional pinned CPU model, calibration, held-out benchmark and provider recovery use a separate owned Compose project.
+
+[CP03-D](checkpoints/CP03-D.md) adds model-free knowledge browser coverage to `scripts/smoke.py`. It exercises the real same-origin application, database, storage, worker and parser. `scripts/semantic_qualification.py --browser` reuses the frozen CP03-C threshold, reruns the held-out evidence checks, and adds a genuine browser journey and provider outage and recovery. Both paths use synthetic accounts and separate Compose projects. Run them sequentially.
+
+[CP03-E](checkpoints/CP03-E.md) adds conflict selector and applicability regressions, same-organization delayed-response coverage, and an independent reconstruction from ordered HTTP evidence. The separately versioned challenge suite runs solely in genuine local qualification.
+
 Capture actual status and environment for every check. Keep deterministic CI separate from optional paid-provider evaluations and disclose all omitted runs. A green component check does not establish a system outcome. See [evaluation](evaluation-protocol.md) for scenario metrics and [roadmap](roadmap.md) for acceptance.
 
 The CP01 [smoke harness](../scripts/smoke.py) uses a disposable Compose project and real browser probes. The worker experiments record synthetic Redis receipts, attempts, and interruption barriers. See [CP01 implementation evidence](checkpoints/CP01.md) for executed checks and their limits.

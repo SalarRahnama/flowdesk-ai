@@ -13,6 +13,7 @@ dependencies = [
   "fastapi>=0.120,<1",
   "psycopg[binary]>=3.2,<4",
   "psycopg-pool==3.3.3",
+  "pypdf==7.2.0",
   "pydantic>=2.12,<3",
   "redis>=6,<9",
   "sqlalchemy==2.0.58",
@@ -21,6 +22,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["httpx2>=2.17,<3", "pytest>=8,<10", "ruff>=0.12,<1"]
+semantic = ["numpy==2.4.4", "onnxruntime==1.26.0", "tokenizers==0.22.2"]
 
 [tool.ruff]
 target-version = "py312"

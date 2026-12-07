@@ -50,9 +50,10 @@ export function query(input: Record<string, string | number | undefined | null>)
 export const orgPath = (org: string) => `/orgs/${encodeURIComponent(org)}`;
 
 export async function request<T>(path: string, options: {
-  method?: "POST" | "PATCH"; body?: object; csrf?: string; etag?: string; key?: string;
+  method?: "POST" | "PATCH" | "DELETE"; body?: object; csrf?: string; etag?: string; key?: string;
+  upload?: { file: File; mime: string; metadata: string; key: string };
   signal?: AbortSignal; validate?: (value: unknown) => boolean;
-} = {}): Promise<{ data: T; etag: string | null }> {
+} = {}): Promise<{ data: T; etag: string | null; location: string | null }> {
   if (!/^\/(?:auth|organizations|orgs|intake)(?:\/|\?|$)/.test(path) || /[\\#]/.test(path)) {
     throw new RequestError(0, "invalid_route");
   }
@@ -61,22 +62,29 @@ export async function request<T>(path: string, options: {
   if (options.csrf) headers.set("X-CSRF-Token", options.csrf);
   if (options.etag) headers.set("If-Match", options.etag);
   if (options.key) headers.set("Idempotency-Key", options.key);
-  const deadline = AbortSignal.timeout(11_000);
+  if (options.upload) {
+    headers.set("Content-Type", options.upload.mime);
+    headers.set("X-Knowledge-Metadata", options.upload.metadata);
+    headers.set("Idempotency-Key", options.upload.key);
+  }
+  const deadline = AbortSignal.timeout(options.upload ? 26_000 : path.endsWith("/knowledge/retrievals") ? 13_000 : 11_000);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
-      method: options.method ?? "GET", body: options.body ? JSON.stringify(options.body) : undefined,
+      method: options.method ?? "GET", body: options.upload?.file ?? (options.body ? JSON.stringify(options.body) : undefined),
       headers, signal, cache: "no-store", credentials: options.key ? "omit" : "same-origin", redirect: "error",
     });
   } catch (reason) {
     if (options.signal?.aborted) throw reason;
     throw new RequestError(0, "connection_lost");
   }
+  if (options.signal?.aborted) throw options.signal.reason;
   let body: unknown;
   if (response.status !== 204) {
     try { body = await response.json(); } catch { body = undefined; }
   }
+  if (options.signal?.aborted) throw options.signal.reason;
   if (!response.ok) {
     const retry = response.headers.get("Retry-After");
     const id = response.headers.get("X-Request-ID");
@@ -88,7 +96,7 @@ export async function request<T>(path: string, options: {
   if (response.status !== 204 && (!record(body) || (options.validate && !options.validate(body)))) {
     throw new RequestError(0, "invalid_response");
   }
-  return { data: body as T, etag: response.headers.get("ETag") };
+  return { data: body as T, etag: response.headers.get("ETag"), location: response.headers.get("Location") };
 }
 
 export function isUncertain(reason: unknown) {

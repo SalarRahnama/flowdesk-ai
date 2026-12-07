@@ -23,4 +23,8 @@ Future repository layout places backend source, migrations and tests under `apps
 
 Introduce module boundaries at their first use. CP01 uses infrastructure probes and a worker smoke actor. CP02 needs the Identity, Support and Commerce path for the first inbox journey. Use the existing ticket event timeline for assignments. CP03 adds ingestion and a single durable job record per work item. Provider adapters, approval services, graph persistence and observability exporters enter only when their checkpoints need them.
 
+CP03-C uses an optional disconnected CPU process for embeddings. The API and worker send only bounded text and a pinned profile ID over a local Unix socket. PostgreSQL owns index completion, active profiles and the exact tenant-scoped evidence query. [CP03-C design](checkpoints/CP03-C.md)
+
+CP03-E exercised these boundaries through the same-origin workspace. Publication and profile activation share the organization lock. Only eligible, current evidence from the active profile can enter the response, and citation resolution checks that eligibility again. [CP03-E qualification](checkpoints/CP03-E.md)
+
 The [CP02-E qualification record](checkpoints/CP02-E.md) describes the implemented staff and support boundary. Staff writes resolve authority again under PostgreSQL locks, while public intake commits a ticket, inbound message and creation event as one transaction. Redis throttling sits outside that transaction. Candidate commerce evidence remains staff-only. Job durability and customer verification have separate checkpoint gates.

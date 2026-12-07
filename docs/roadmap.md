@@ -30,6 +30,12 @@ The [CP02-A staff and tenant foundation](checkpoints/CP02-A.md) precedes the [CP
 
 ## CP03 · Knowledge and retrieval
 
+1. [CP03-A](checkpoints/CP03-A.md) builds the job ledger, worker fencing and private deterministic TXT ingestion.
+2. [CP03-B](checkpoints/CP03-B.md) adds authorized PDF, TXT and Markdown upload, bounded parsing, versioning and publication.
+3. [CP03-C](checkpoints/CP03-C.md) adds embedding profiles, exact retrieval, relevance evaluation, citations and source lifecycle enforcement.
+4. [CP03-D](checkpoints/CP03-D.md) adds the knowledge library, version and job views, profile controls, and published-policy retrieval and citation inspection.
+5. [CP03-E](checkpoints/CP03-E.md) qualifies integrated knowledge ingestion and retrieval, with independent evaluation and publication gates.
+
 - **Objective and dependencies** — Retrieve inspectable evidence in CP02 tenant context on the CP01 vector store.
 - **Scope and deliverables** — Private uploads and versions, durable ingestion job ledger, parsing/embedding abstraction, publication and scoped vector retrieval.
 - **Out of scope** — General web crawlers, OCR, ANN tuning and hosted embedding by default.

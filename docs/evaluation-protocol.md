@@ -1,5 +1,11 @@
 # Evaluation protocol
 
+The [CP03-E qualification](checkpoints/CP03-E.md) preserves the frozen CP03-C labels and threshold. Ordered HTTP evidence supports independent scoring. Fixed-slot precision divides relevant source hits by all requested top-k slots across answerable queries. Returned precision divides by the actual distinct source slots filled. Failed requests cannot count as abstentions. Supplementary challenge queries reuse the fictional corpus and are reported separately from the frozen replay.
+
+[CP03-C](checkpoints/CP03-C.md#evaluation-protocol-and-observed-evidence) implements a frozen 20-query calibration and 40-query held-out retrieval suite. The benchmark reports exact tenant-scoped retrieval, source resolution, evidence coverage and abstention. Deterministic infrastructure checks are recorded separately.
+
+The [CP03-B synthetic policy corpus](../scripts/fixtures/knowledge/README.md) supplies reproducible, versioned ingestion fixtures from two fictional shops. Hash-derived vectors establish dimension, persistence and repeatability. Semantic ranking, label quality and citation evaluation begin in CP03-C.
+
 Evaluate the requested business task against observable evidence. A valid tool call or plausible answer may leave the objective incomplete. Store a versioned scenario, deterministic synthetic seed, role and authorization assumptions, incoming request, required evidence, expected obligations, allowed operations, final database/provider assertions, and allowed uncertainty. Run each scenario from clean fixture state with fixed clock and IDs where appropriate. Record suite revision, commit, configuration, provider/model, conditions, latency and usage. Export redacted results and omit credentials and raw customer content.
 
 | Scenario family | Required positive and negative evidence |

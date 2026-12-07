@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .knowledge_limits import UPLOAD_PATH
 from .staff_db import MEMBERS, actor_for, has_support_access, tenant_transaction, transaction
 from .staff_security import (
     PASSWORDS,
@@ -137,7 +138,13 @@ class StaffBoundary:
             return
         request_id = str(uuid4())
         scope.setdefault("state", {})["request_id"] = request_id
-        if scope["method"] in {"POST", "PATCH"}:
+        raw_upload = scope["method"] == "POST" and UPLOAD_PATH.fullmatch(scope["path"])
+        if raw_upload and scope.get("raw_path", b"") != scope["path"].encode("ascii"):
+            await failure(request_id, StaffError(404, "not_found", "Resource not found."))(
+                scope, receive, send
+            )
+            return
+        if scope["method"] in {"POST", "PATCH", "DELETE"} and not raw_upload:
             body = bytearray()
             try:
                 async with asyncio.timeout(4):
