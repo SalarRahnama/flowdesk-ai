@@ -193,6 +193,11 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
                         table,
                         context,
                     )
+                # The earlier suites run before semantic indexing, so verify the
+                # policy definition and the empty relation under the actual login.
+                assert conn.execute(
+                    f"SELECT count(*) FROM {SCHEMA}.knowledge_embeddings"
+                ).fetchone() == (0,)
             conn.execute("SELECT set_config('flowdesk.org_id',%s,true)", (str(A),))
             try:
                 with conn.transaction():
@@ -248,6 +253,7 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
     with psycopg.connect(**CFG.db_options()) as conn:
         for statement in (
             f"SELECT * FROM {SCHEMA}.durable_jobs",
+            f"SELECT * FROM {SCHEMA}.knowledge_embeddings",
             f"ALTER TABLE {SCHEMA}.knowledge_documents DISABLE ROW LEVEL SECURITY",
             f"DROP POLICY versions_tenant ON {SCHEMA}.knowledge_document_versions",
             f"SELECT {SCHEMA}.claim_job(NULL)",
@@ -269,7 +275,7 @@ def owner_checks(a_document, a_version, b_document, b_version, a_job):
                 "force_rls": 5,
                 "tenant_tables": 4,
                 "composite_fk_denials": 4,
-                "runtime_denials": 8,
+                "runtime_denials": 9,
                 "scope_and_overlap": True,
                 "symlink_denied": True,
                 "orphan_grace_and_live_reference": True,
@@ -283,7 +289,9 @@ def worker_checks(test_job):
         with connect(CFG, scheduler=mode) as conn:
             role = "flowdesk_scheduler" if mode else "flowdesk_worker"
             assert conn.execute("SELECT current_user AS role").fetchone()["role"] == role
-            statements = [f"SELECT * FROM {SCHEMA}.{table}" for table in DATA] + [
+            statements = [
+                f"SELECT * FROM {SCHEMA}.{table}" for table in (*DATA, "knowledge_embeddings")
+            ] + [
                 "SELECT * FROM flowdesk_support.customers",
                 "SELECT password_hash FROM flowdesk_identity_data.users",
                 "SET ROLE flowdesk_job_writer",
@@ -327,7 +335,7 @@ def worker_checks(test_job):
     print(
         json.dumps(
             {
-                "scheduler_and_worker_denials": 18,
+                "scheduler_and_worker_denials": 20,
                 "unknown_job_noop": True,
                 "trusted_claim": True,
                 "binding_restored_after_claim_rollback_and_cancellation": True,

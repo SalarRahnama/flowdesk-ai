@@ -241,6 +241,20 @@ async function offline() {
   await check("D21", async () => {
     await admin.bringToFront();
     const launch = button(admin, "Upload document");
+    const contrast = await launch.evaluate(node => {
+      function luminance(color) {
+        const [red, green, blue] = color.match(/\d+/g).slice(0, 3).map(value => {
+          const unit = Number(value) / 255;
+          return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      }
+      const style = getComputedStyle(node);
+      const values = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+      return (values[0] + 0.05) / (values[1] + 0.05);
+    });
+    assert.ok(contrast >= 4.5, `Upload button contrast ${contrast.toFixed(2)}`);
+    out.contrast = { upload_button: Number(contrast.toFixed(2)) };
     for (let count = 0; count < 26 && !(await launch.evaluate(node => node === document.activeElement)); count++) {
       await admin.keyboard.press("Tab");
     }
@@ -427,6 +441,21 @@ async function races(item) {
         finally { pending.release(); }
         out.transitions.push({ delayed: name, released_after: "shop-b" });
       }
+    });
+    await check("E03-same-organization-navigation", async () => {
+      const path = `${api}/documents/${item.document_id}`;
+      const pending = await hold(admin, url => url.pathname === path, "GET", 200);
+      try {
+        await visit(admin, documentUrl(item.document_id));
+        await pending.fetched();
+        await admin.getByRole("link", { name: "Policy retrieval", exact: true }).click();
+        await heading(admin, "Policy retrieval").waitFor();
+        pending.release();
+        await admin.getByLabel("Policy question").fill("Synthetic route revalidation");
+        assert.equal(await admin.getByText(title, { exact: true }).count(), 0);
+        assert.equal(await admin.locator(".kn-excerpt").count(), 0);
+        assert.equal(await admin.getByRole("dialog").count(), 0);
+      } finally { pending.release(); }
     });
     await check("D19", async () => {
       await visit(admin, base, "Knowledge library");

@@ -1,5 +1,7 @@
 import hashlib
+import json
 import math
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -63,12 +65,12 @@ def evidence(number, score, *, conflict=None, text="word " * 36 + "last"):
 
 
 def test_threshold_budget_and_explicit_conflict():
-    first, second = evidence(1, 0.6, conflict="same"), evidence(2, 0.2, conflict="same")
+    first, second = evidence(1, 0.7, conflict="same"), evidence(2, 0.6, conflict="same")
     result = select_evidence([first, second], PROFILE, 0.6, 8, 100)
     assert result.status == "conflict" and result.count == 2
     assert result.budget_kind == "estimated_tokens"
     assert select_evidence([first], PROFILE, 0.6, 8, 32).status == "budget_exhausted"
-    assert select_evidence([first], PROFILE, 0.61, 8, 100).status == "insufficient_relevance"
+    assert select_evidence([first], PROFILE, 0.71, 8, 100).status == "insufficient_relevance"
     assert select_evidence([], PROFILE, 0.61, 8, 100).status == "no_eligible_policy"
 
 
@@ -77,3 +79,33 @@ def test_overlapping_subdivision_does_not_spend_duplicate_budget():
     second["version_id"] = first["version_id"]
     result = select_evidence([first, second], embedding.SEMANTIC, 0.6, 8, 100)
     assert result.count == 1 and result.budget_used == 37
+
+
+FIXTURE = (
+    Path(__file__).resolve().parents[3] / "scripts/fixtures/knowledge/conflict-regression-v1.json"
+)
+
+
+@pytest.mark.parametrize(
+    "case", json.loads(FIXTURE.read_bytes())["cases"], ids=lambda case: case["id"]
+)
+def test_potential_conflict_regression(case):
+    ranked = [evidence(doc, score, conflict=key) for doc, score, key in case["ranked"]]
+    result = select_evidence(
+        ranked, embedding.SEMANTIC, 0.802, case.get("limit", 8), case.get("budget", 2500)
+    )
+    assert result.status == case["expect"]
+    assert all(citation.similarity >= 0.802 for citation in result.citations)
+    if result.status == "conflict":
+        assert (
+            len(
+                {
+                    c.document_id
+                    for c in result.citations
+                    if c.conflict_key == ranked[0]["conflict_key"]
+                }
+            )
+            >= 2
+        )
+    elif result.citations:
+        assert result.citations[0].document_id == ranked[0]["document_id"]

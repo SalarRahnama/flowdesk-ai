@@ -1,10 +1,11 @@
 # Logical database ERD
 
-The [database catalog](../database.md) assigns columns, constraints, lifecycle and checkpoints. Every tenant entity shown with the composite key `(org_id,id)` has a direct organization FK. The diagram shows the main ownership edges and all concrete inter-entity references. Typed job and audit subject references span multiple domains and are documented in the catalog.
+The [database catalog](../database.md) assigns columns, constraints, lifecycle and checkpoints. The tenant key appears in composite references. Embedding units reference their source version through the composite chunk key. The diagram shows the main ownership edges and concrete inter-entity references. Typed job and audit subject references span multiple domains and are documented in the catalog.
 
 - **Implemented in CP02-A** · organizations, users, organization memberships, sessions.
 - **Implemented in CP02-B** · customers, tickets, ticket messages, internal notes, ticket events, orders, order items, fulfillments. The diagram's ticket–customer link is optional. There is no persisted ticket–order association.
 - **Implemented in CP03-A** · knowledge documents, private source versions, staged chunks and durable ingestion jobs.
+- **Implemented in CP03-C** · profile-specific knowledge embedding units with a composite reference to their source chunk and version.
 - **Proposed** · the other entities shown, including case access grants, financial records, workflow and external integrations.
 
 ```mermaid
@@ -77,6 +78,12 @@ erDiagram
     KNOWLEDGE_CHUNKS {
         uuid org_id PK, FK
         uuid id PK
+    }
+    KNOWLEDGE_EMBEDDINGS {
+        uuid org_id PK, FK
+        uuid id PK
+        uuid version_id FK
+        uuid chunk_id FK
     }
     DURABLE_JOBS {
         uuid org_id PK, FK
@@ -155,7 +162,8 @@ erDiagram
     ORGANIZATION_MEMBERSHIPS ||..o{ KNOWLEDGE_DOCUMENTS : uploads
     KNOWLEDGE_DOCUMENTS ||..o{ KNOWLEDGE_DOCUMENT_VERSIONS : versions
     KNOWLEDGE_DOCUMENT_VERSIONS ||..o{ KNOWLEDGE_CHUNKS : contains
-    KNOWLEDGE_DOCUMENT_VERSIONS ||..o| DURABLE_JOBS : stages_in_cp03a
+    KNOWLEDGE_DOCUMENT_VERSIONS ||..o{ DURABLE_JOBS : processes
+    KNOWLEDGE_CHUNKS ||..o{ KNOWLEDGE_EMBEDDINGS : subdivides
     TICKETS ||..o{ AI_WORKFLOW_RUNS : requests
     TICKET_MESSAGES ||..o{ AI_WORKFLOW_RUNS : triggers
     ORGANIZATION_MEMBERSHIPS |o..o{ AI_WORKFLOW_RUNS : initiates

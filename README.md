@@ -10,6 +10,8 @@ FlowDesk AI is a multi-tenant support operations workspace for ecommerce teams. 
 
 **CP03-D knowledge workspace.** Administrators manage policy versions, monitor ingestion and indexing, and explicitly publish or withdraw sources. Staff with support access search published policies and check citations from the same workspace. [Routes, verification, and synthetic demo](docs/checkpoints/CP03-D.md)
 
+**CP03-E knowledge qualification.** Review the tested security boundaries, frozen multilingual retrieval evaluation and known limitations. [Qualification record](docs/checkpoints/CP03-E.md)
+
 ## Try the isolated workspace
 
 On Windows with the Docker Linux engine available, start the dedicated synthetic demo. It prints the actual loopback URLs and preserves its own volumes across stops. Sign in as `shared@flowdesk.test` to compare Shop A’s administrator workspace with Shop B’s support workspace. `admin-a@flowdesk.test`, `agent-a@flowdesk.test`, `admin-b@flowdesk.test`, and `agent-b@flowdesk.test` are also available. Intake is enabled only for Shop A.

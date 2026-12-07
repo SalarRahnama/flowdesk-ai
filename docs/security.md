@@ -33,6 +33,8 @@ The API writes privately to the source volume. The worker verifies checksums thr
 
 Administrators and active support members with support access can retrieve and revalidate eligible published evidence. The final database boundary checks session, organization, profile, publication, scope, locale and effective time under the organization lock. Citations are checked again before release. The optional embedding process sends no application data outside its disconnected container. [Retrieval and citation controls](checkpoints/CP03-C.md#persistence-activation-and-retrieval)
 
+The browser can receive data that was authorized at the database serialization point before a later permission or publication change. Revalidate each citation before using it as current evidence. [CP03-E qualification](checkpoints/CP03-E.md)
+
 ## Customer identity and disclosure
 
 1. **Unverified intake.** Public input is a claim even when email and order number match an existing record. Return a generic submission result with no bearer access. Do not expose ticket contents, account existence, private status, contact details or a challenge destination. Staff can triage inside their own authorized workspace.

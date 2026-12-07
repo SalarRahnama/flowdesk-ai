@@ -6,6 +6,8 @@ CP02-E conceals private content when staff leave the tab or the document is susp
 
 [CP03-D](checkpoints/CP03-D.md) adds a capability-aware Knowledge entry to the same staff shell. Administrators start in the document library. Support staff with published-policy access start in policy retrieval. The library uses bounded pages and shifts from columns to labeled cards on small screens. Ingestion and indexing show named phases and durable receipts. The retrieval view uses excerpts, cosine similarity, and a focus-managed citation dialog that checks the source on opening. Publication, withdrawal, and profile changes invalidate previously displayed evidence in same-origin tabs for the same organization.
 
+The potential-conflict notice requires two visible, relevant documents from the leading review group. The result remains a staff review prompt. [CP03-E qualification](checkpoints/CP03-E.md)
+
 Staff navigation starts with Overview and Shared inbox, followed by Customers, Orders, Knowledge base, Approvals, AI activity, and Analytics. Integrations and Settings appear for authorized roles. Login and Public intake sit outside the staff shell. Use a discoverable organization switcher. Switching clears tenant-keyed client state and redirects from inaccessible detail routes. Deep links must independently authorize the resource.
 
 | Screen | Core interaction |

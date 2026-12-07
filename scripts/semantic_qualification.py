@@ -7,6 +7,7 @@ import math
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
@@ -15,6 +16,7 @@ from uuid import UUID, uuid4
 from knowledge_b_integration import CORPUS, StaffClient
 from knowledge_fixture_pdf import pdf_fixture
 from knowledge_integration import ROOT, SCHEMA, KnowledgeExperiments
+from retrieval_metrics import reconstruct
 from smoke import COMPOSE, Project, require, wait_for
 
 from flowdesk.embedding import CONTRACT, FILES
@@ -497,7 +499,103 @@ print(json.dumps({'network_denied':True,'unverified_artifacts_rejected':2}))
             receipt_preserved=True,
         )
 
-    def http_observation(self, rows, expected):
+    def profile_races(self):
+        admin = self.admin["shop-a"]
+        second = StaffClient(self.p.base, self.p.fixture_password, "admin-a")
+        root = "/orgs/shop-a/knowledge"
+        profile = root + "/profile"
+        enable = b'{"mode":"semantic"}'
+
+        def candidate(title):
+            upload = admin.upload(
+                uuid4(),
+                b"Fictional policy under semantic race qualification.",
+                meta={"title": title, "locale": "it"},
+            )[0]
+            self.reaches(
+                upload["job_id"], lambda row: row["state"] == "complete", "race fixture staged"
+            )
+            path = f"{root}/documents/{upload['document_id']}"
+            publish = f"{path}/versions/{upload['version_id']}/publish"
+            address = f"{root}/versions/{upload['version_id']}/reindex"
+            self.p.check_ownership("worker")
+            self.p.compose("stop", "worker")
+            try:
+                job = admin.call("POST", address, expected=202)[0]["job_id"]
+                self.scenario(job, "index_hold")
+            finally:
+                self.p.compose("start", "worker")
+            self.marker(job, 1, "indexing")
+            return upload, path, publish, job
+
+        for action in ("withdraw", "suspend"):
+            upload, path, publish, job = candidate(f"Synthetic semantic {action} race")
+            version = UUID(upload["version_id"])
+            admin.call("POST", publish, expected=409)
+            if action == "withdraw":
+                admin.call("DELETE", path, expected=204)
+            else:
+                self.sql(
+                    "UPDATE flowdesk_identity_data.organizations SET status='suspended' "
+                    "WHERE slug='shop-a'"
+                )
+            try:
+                self.release(job, 1, "indexing")
+                terminal = self.reaches(
+                    job, lambda row: row["state"] == "dead", f"index denied after {action}"
+                )
+                reason = "document_withdrawn" if action == "withdraw" else "tenant_ineligible"
+                require(terminal["failure_code"] == reason, f"wrong classification for {action}")
+                units = self.sql(
+                    f"SELECT count(*) FROM {SCHEMA}.knowledge_embeddings "
+                    f"WHERE org_id='{UUID(int=101)}' AND version_id='{version}'"
+                )
+                require(units == "0", f"index produced effects after {action}")
+                self.event(f"E-index-{action}", reason=reason, units=0, job_id=job)
+            finally:
+                if action == "suspend":
+                    self.sql(
+                        "UPDATE flowdesk_identity_data.organizations SET status='active' "
+                        "WHERE slug='shop-a'"
+                    )
+
+        upload, path, publish, job = candidate("Synthetic semantic activation race")
+        admin.call("POST", profile, b'{"mode":"offline"}', JSON_HEADERS, expected=204)
+        # Both outcomes are safe under the shared organization lock. If
+        # publication wins, incomplete activation must fail. If activation wins,
+        # the pending index makes publication fail.
+        with ThreadPoolExecutor(max_workers=2) as clients:
+            activating = clients.submit(
+                second.call, "POST", profile, enable, JSON_HEADERS, expected=(204, 409)
+            )
+            publication = admin.call("POST", publish, expected=(204, 409))[2]
+            activation = activating.result()[2]
+        require(sorted((activation, publication)) == [204, 409], "publication and activation race")
+        self.release(job, 1, "indexing")
+        indexed = self.reaches(job, lambda row: row["state"] == "complete", "race index complete")
+        with ThreadPoolExecutor(max_workers=2) as clients:
+            parallel = clients.submit(
+                second.call, "POST", profile, enable, JSON_HEADERS, expected=204
+            )
+            admin.call("POST", profile, enable, JSON_HEADERS, expected=204)
+            parallel.result()
+        if publication == 409:
+            admin.call("POST", publish, expected=204)
+        admin.call("DELETE", path, expected=204)
+        require(
+            self.state(job)["terminal_receipt"] == indexed["terminal_receipt"],
+            "publication changed the indexing receipt",
+        )
+        self.event(
+            "E-index-activation",
+            activation_status=activation,
+            publication_status=publication,
+            concurrent_activations=2,
+            receipt_preserved=True,
+            version_id=upload["version_id"],
+        )
+
+    def http_observation(self, rows, expected, *, evidence="heldout-http"):
         sessions = {
             "shop-a": StaffClient(self.p.base, self.p.fixture_password, "agent-a"),
             "shop-b": StaffClient(self.p.base, self.p.fixture_password, "agent-b"),
@@ -505,7 +603,7 @@ print(json.dumps({'network_denied':True,'unverified_artifacts_rejected':2}))
         by_version = {value["version_id"]: label for label, value in self.sources.items()}
         retrieval_times, resolution_times = [], []
         seen = {"queries": 0, "valid": 0, "abstained": 0, "conflicts": 0}
-        sample = None
+        sample, observations = None, []
         for row in rows:
             require(memory_mib() >= 1500, "host memory fell below the inference safety floor")
             case = row["case"]
@@ -522,14 +620,30 @@ print(json.dumps({'network_denied':True,'unverified_artifacts_rejected':2}))
             )[0]
             retrieval_times.append(round((time.monotonic() - started) * 1000))
             actual = [by_version[ref["version_id"]] for ref in payload["citations"]]
-            require(
-                set(actual) == set(expected[case["id"]][:8]), f"HTTP evidence drift {case['id']}"
-            )
+            if expected is not None:
+                require(
+                    set(actual) == set(expected[case["id"]][:8]),
+                    f"HTTP evidence drift {case['id']}",
+                )
             require(payload["profile"] == PROFILE, "HTTP profile drift")
+            require(
+                len({ref["evidence_id"] for ref in payload["citations"]}) == len(actual),
+                f"Repeated citation {case['id']}",
+            )
             seen["queries"] += 1
             seen["abstained"] += int(not actual and not case["relevant"])
             seen["conflicts"] += int(payload["status"] == "conflict")
-            for ref in payload["citations"]:
+            valid = 0
+            for label, ref in zip(actual, payload["citations"], strict=True):
+                document = next(item for item in self.corpus if item["id"] == label)
+                require(
+                    document["org"] == case["org"]
+                    and document["lifecycle"] == "current"
+                    and document["scope"] == ref["scope"] == case["scope"]
+                    and document["locale"] == ref["locale"] == case["locale"]
+                    and ref["profile"] == PROFILE,
+                    f"Unauthorized or incompatible citation {case['id']}",
+                )
                 fields = ("scope", "locale", "profile", "version_id", "evidence_id", "checksum")
                 proof = {name: ref[name] for name in fields}
                 started = time.monotonic()
@@ -541,16 +655,73 @@ print(json.dumps({'network_denied':True,'unverified_artifacts_rejected':2}))
                     expected=200,
                 )[0]
                 resolution_times.append(round((time.monotonic() - started) * 1000))
-                require(resolved["excerpt"] == ref["excerpt"], "citation text changed")
+                fields = (
+                    *fields,
+                    "document_id",
+                    "source_start",
+                    "source_end",
+                    "source_page",
+                    "source_heading",
+                    "excerpt",
+                )
+                require(all(resolved[name] == ref[name] for name in fields), "citation changed")
+                require(
+                    hashlib.sha256(ref["excerpt"].encode()).hexdigest() == ref["checksum"],
+                    "citation checksum changed",
+                )
                 seen["valid"] += 1
+                valid += 1
                 if sample is None:
                     sample = case["org"], query, proof
+            observations.append(
+                {
+                    "id": case["id"],
+                    "relevant": case["relevant"],
+                    "required": case["required"],
+                    "expect": case["expect"],
+                    "status": payload["status"],
+                    "returned": actual,
+                    "failed": False,
+                    "citations": len(actual),
+                    "resolved": valid,
+                    "profile": PROFILE,
+                    "latency_ms": retrieval_times[-1],
+                }
+            )
+        self.p.path.joinpath(f"{evidence}.jsonl").write_text(
+            "".join(json.dumps(row) + "\n" for row in observations), encoding="utf-8"
+        )
         seen["retrieval_time"] = timing(retrieval_times)
-        seen["resolution_time"] = timing(resolution_times)
-        self.event("C08", **seen)
-        self.event("C13", revalidated=seen["valid"])
-        self.event("C16", abstained=seen["abstained"], conflicts=seen["conflicts"])
+        seen["resolution_time"] = timing(resolution_times) if resolution_times else {"n": 0}
+        seen["independent_metrics"] = reconstruct(observations)
+        if evidence == "heldout-http":
+            self.event("C08", **seen)
+            self.event("C13", revalidated=seen["valid"])
+            self.event("C16", abstained=seen["abstained"], conflicts=seen["conflicts"])
         return sessions, sample, seen
+
+    def challenge(self):
+        fixture = CORPUS / "retrieval-challenge-v1.json"
+        cases = []
+        for identity, org, scope, locale, query, relevant, *expect in json.loads(
+            fixture.read_bytes()
+        )["cases"]:
+            cases.append(
+                {
+                    "case": dict(
+                        id=identity,
+                        org=org,
+                        scope=scope,
+                        locale=locale,
+                        query=query,
+                        relevant=relevant,
+                        required=relevant,
+                        expect=expect[0] if expect else ("evidence" if relevant else "abstain"),
+                    )
+                }
+            )
+        _, _, result = self.http_observation(cases, None, evidence="challenge-http")
+        return {"dataset_sha256": hashlib.sha256(fixture.read_bytes()).hexdigest(), **result}
 
     def profile_boundary(self, actor):
         probe = """
@@ -747,15 +918,25 @@ print(json.dumps({'peak_rss_kib':max(rss),'cgroup_peak_bytes':int(
             self.activate()
             users, sample, seen = self.http_observation(heldout, results)
             self.profile_boundary(users["shop-a"])
-            summary["memory"] = self.memory_evidence()
             summary["http"] = seen
+            if frozen_threshold is not None:
+                independent = seen["independent_metrics"]
+                require(
+                    independent["hits_at_5"] >= 29
+                    and independent["recall_at_5"] >= 0.85
+                    and independent["abstained"] >= 7
+                    and independent["resolved"] == independent["citations"] == 48
+                    and independent["conflicts"] == {"tp": 2, "fp": 0, "tn": 38, "fn": 0},
+                    "CP03-E actual HTTP quality gates failed",
+                )
+                summary["challenge"] = self.challenge()
+                self.profile_races()
+                browser_qualification(self.p, self)
+            self.outage(users, sample)
+            summary["memory"] = self.memory_evidence()
             self.p.path.joinpath("summary.json").write_text(
                 json.dumps(summary, indent=2), encoding="utf-8"
             )
-            if frozen_threshold is not None:
-                require(seen["conflicts"] == 4, "CP03-C conflict count changed on frozen replay")
-                browser_qualification(self.p, self)
-            self.outage(users, sample)
             self.event("C20", **summary["memory"], **seen["retrieval_time"])
         report = (
             "# CP03-C semantic evaluation\n\n"

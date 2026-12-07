@@ -35,12 +35,15 @@ class RetrievalSmoke(KnowledgeExperiments):
                 break
         assert text
 
-        def create(client, organization, source, locale, publish=True):
+        def create(client, organization, source, locale, publish=True, group=None):
+            meta = {"title": "Synthetic retrieval policy", "locale": locale}
+            if group:
+                meta["conflict_key"] = group
             item = client.upload(
                 uuid4(),
                 source.encode(),
                 org=organization,
-                meta={"title": "Synthetic retrieval policy", "locale": locale},
+                meta=meta,
             )[0]
             self.reaches(item["job_id"], lambda row: row["state"] == "complete", "fixture staged")
             suffix = f"/orgs/{organization}/knowledge/documents/{item['document_id']}"
@@ -64,6 +67,30 @@ class RetrievalSmoke(KnowledgeExperiments):
                 expected=expected,
             )[0]
 
+        stage_path = f"{path}/documents/{staged['document_id']}/versions/{staged['version_id']}"
+        projection = admin.call("GET", stage_path, expected=200)[0]
+        assert projection["ingest_job_id"] == staged["job_id"]
+        assert projection["semantic_index_ready"] is False
+        assert "blob_key" not in projection
+        for endpoint in (
+            stage_path,
+            stage_path + "/chunks",
+            f"/orgs/shop-a/jobs/{staged['job_id']}",
+        ):
+            agent.call("GET", endpoint, expected=403)
+        foreign_path = stage_path.replace(staged["document_id"], foreign["document_id"]).replace(
+            staged["version_id"], foreign["version_id"]
+        )
+        admin.call("GET", foreign_path, expected=404)
+        self.p.log(
+            kind="knowledge_workspace_projections",
+            exit_code=0,
+            admin_metadata=True,
+            staged_agent_denied=True,
+            foreign_admin_denied=True,
+            no_storage_key=True,
+        )
+
         found = submit(agent, "/retrievals", data)
         assert found["status"] == "evidence" and found["profile"] == OFFLINE
         ids = [row["evidence_id"] for row in found["citations"]]
@@ -82,6 +109,36 @@ class RetrievalSmoke(KnowledgeExperiments):
         )
         for changed in ({"scope": "returns"}, {"locale": "en-AU"}):
             assert submit(agent, "/retrievals", data | changed)["status"] == "no_eligible_policy"
+
+        # Use exact offline matches with an isolated locale to verify that a shared
+        # group cannot pull a foreign, staged or different-locale source into a warning.
+        conflict_scope = data | {"locale": "en-NZ"}
+        first, _ = create(admin, org, query, "en-NZ", group="synthetic-pickup")
+        create(other, "shop-b", query, "en-NZ", group="synthetic-pickup")
+        create(admin, org, query, "en", group="synthetic-pickup")
+        create(admin, org, query, "en-NZ", publish=False, group="synthetic-pickup")
+        isolated = submit(agent, "/retrievals", conflict_scope)
+        assert isolated["status"] == "evidence"
+        assert [ref["version_id"] for ref in isolated["citations"]] == [first["version_id"]]
+        second, second_path = create(admin, org, query, "en-NZ", group="synthetic-pickup")
+        compared = submit(agent, "/retrievals", conflict_scope)
+        assert compared["status"] == "conflict"
+        assert {ref["version_id"] for ref in compared["citations"]} == {
+            first["version_id"],
+            second["version_id"],
+        }
+        assert submit(agent, "/retrievals", conflict_scope | {"limit": 1})["status"] == "evidence"
+        admin.call("DELETE", second_path, expected=204)
+        assert submit(agent, "/retrievals", conflict_scope)["status"] == "evidence"
+        self.p.log(
+            kind="conflict_applicability",
+            foreign_excluded=True,
+            staged_excluded=True,
+            locale_excluded=True,
+            withdrawn_excluded=True,
+            visible_pair_required=True,
+            exit_code=0,
+        )
         source = found["citations"][0]
         proof = {
             f: source[f]

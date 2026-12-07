@@ -192,17 +192,15 @@ def overlaps(left, right):
 def select_evidence(items, profile, threshold, limit, budget):
     status = "no_eligible_policy" if not items else "insufficient_relevance"
     relevant = [item for item in items if item["similarity"] >= threshold]
-    forced = {}
-    for item in relevant:
-        key = item["conflict_key"]
-        if key and key not in forced:
-            alternatives = {}
-            for candidate in items:
-                if candidate["conflict_key"] == key:
-                    alternatives.setdefault(candidate["document_id"], candidate)
-            if len(alternatives) >= 2:
-                forced[key] = list(alternatives.values())
-    ordered = [item for group in forced.values() for item in group] + relevant
+    # A lower-ranked group can still appear as evidence. It does not get to
+    # displace the strongest result or add below-threshold alternatives.
+    leading_group = relevant[0]["conflict_key"] if relevant else None
+    alternatives = {}
+    if leading_group:
+        for item in relevant:
+            if item["conflict_key"] == leading_group:
+                alternatives.setdefault(item["document_id"], item)
+    ordered = list(alternatives.values()) + relevant if len(alternatives) > 1 else relevant
     chosen, used = [], 0
     truncated = len(items) == 64
     for item in ordered:
@@ -218,7 +216,8 @@ def select_evidence(items, profile, threshold, limit, budget):
             continue
         chosen.append(item)
         used += count
-    if forced:
+    compared = {item["document_id"] for item in chosen if item["conflict_key"] == leading_group}
+    if leading_group and len(compared) > 1:
         status = "conflict"
     elif chosen:
         status = "evidence"
